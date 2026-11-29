@@ -1,0 +1,559 @@
+using System;
+using System.Collections.Generic;
+using Kit;
+
+// 地图上的一只怪
+public class LgMob {
+    public int kind;          // Mon 表下标
+    public double x; public double y;
+    public LgFighter f;
+    public double atkT;
+    public double hitT;
+    public double dieT;
+    public double poison;
+    public bool boss;
+}
+
+public class LgEvent { public int kind; public double v; public double x; public double y; public int i; public string s; }
+
+// 本地「服务器」：角色、背包、挂机、各系统状态全部在这里结算。
+public partial class LgGame {
+    // 事件（界面播放反馈）
+    public const int EHit = 1; public const int EHurt = 2; public const int EKill = 3; public const int EDrop = 4;
+    public const int ELevel = 5; public const int EDeath = 6; public const int EToast = 7; public const int EQuest = 8;
+    public const int EBig = 9; public const int ESkill = 10; public const int EAch = 11;
+
+    public KRng rng;
+    public List<LgEvent> events;
+    public double clock;          // 世界时钟（秒，Unix 时间；模拟时快进）
+
+    // ---- 角色 ----
+    public string name;
+    public int nA = -1; public int nB = -1;
+    public void RefreshName() { if (this.nA >= 0) { this.name = LgData.PName(this.nA, this.nB, -1); this.dirty = true; } }
+    public int cls;
+    public int level = 1;
+    public double exp;
+    public int rb;                // 转生
+    public double gold; public double ingot; public double stones; public double iron; public double pages; public double keys;
+    public double honor; public double contrib; public double xiuwei;
+    public LgItem[] equip;
+    public List<LgItem> bag; public List<LgItem> wh;
+    public const int BagMax = 80;
+    public int[] skillLv;
+    public int innerLv;
+    public int[] gemLv;           // 4 个宝石孔（按类型）
+    public int[] gemInv;          // 类型*12 + 等级
+    public bool[] codex;          // 12 部位 × 10 品阶
+    public int[] monKills;        // 40 种怪
+    public bool[] achDone;
+    public bool[] titleOwn;
+    public int title = -1;
+    public double[] cnt;          // 成就计数器（见 LgData.AchKey）
+
+    // ---- 挂机 ----
+    public int map;
+    public bool hunting = true;
+    public List<LgMob> mobs;
+    public double hx = 350; public double hy = 150; public double hp; public double mp;
+    public LgMob target;
+    public double atkT; public double skT1; public double skT2; public double skT3; public double dotT;
+    public double deadT; public double spawnT;
+    public double atkAnim;
+    public List<string> hlog; public List<int> hlogCol; public List<int> hlogKind;
+    public LgFighter me;          // 当前属性快照
+    public bool dirty = true;
+
+    // ---- 统计 ----
+    public double playTime; public double kills; public double sessKills; public double sessExp; public double sessGold; public double sessTime;
+    public int[] dropRar;
+    public int autoRecycle = 1;   // 自动回收 ≤ 此稀有度（-1 关）
+    public int quest;
+
+    public LgGame(int seed, int cls, string name) {
+        this.rng = new KRng(seed);
+        this.events = new List<LgEvent>();
+        this.cls = cls; this.name = name;
+        this.equip = new LgItem[LgData.Slots];
+        this.bag = new List<LgItem>(); this.wh = new List<LgItem>();
+        this.skillLv = new int[] { 1, 0, 0, 0 };
+        this.gemLv = new int[4]; this.gemInv = new int[48];
+        this.codex = new bool[120]; this.monKills = new int[40];
+        this.achDone = new bool[LgData.Ach.Length]; this.titleOwn = new bool[LgData.Title.Length];
+        this.cnt = new double[17];
+        this.dropRar = new int[6];
+        this.mobs = new List<LgMob>();
+        this.hlog = new List<string>(); this.hlogCol = new List<int>(); this.hlogKind = new List<int>();
+        this.clock = (double)(DateTime.GetCurrentUnixMilliseconds() / 1000L);
+        this.InitSys();
+        // 新手装：白板武器与衣服
+        this.equip[0] = LgItem.Make(0, 1, 0, 100, cls);
+        this.equip[2] = LgItem.Make(2, 1, 0, 100, cls);
+        this.Collect(this.equip[0]); this.Collect(this.equip[2]);
+        this.Refresh();
+        this.hp = this.me.maxHp;
+    }
+
+    public void Ev(int kind, double v, double x, double y, int i, string s) {
+        LgEvent e = new LgEvent();
+        e.kind = kind; e.v = v; e.x = x; e.y = y; e.i = i; e.s = s;
+        this.events.Add(e);
+    }
+    public void Toast(string s) { this.Ev(EToast, 0, 0, 0, 0, s); }
+    public void HLog(string s, int c) { this.HLogK(s, c, 0); }
+    public void HLogK(string s, int c, int k) {
+        this.hlog.Add(s); this.hlogCol.Add(c); this.hlogKind.Add(k);
+        while (this.hlog.Count > 60) { this.hlog.RemoveAt(0); this.hlogCol.RemoveAt(0); this.hlogKind.RemoveAt(0); }
+    }
+
+    public static string ReqText(int rb, int lv) {
+        if (rb > 0) { return Tr.F("req.rblv", "{0} 转 {1} 级", LgData.I(rb), LgData.I(lv)); }
+        return Tr.F("req.lv", "{0} 级", LgData.I(lv));
+    }
+    // ---------------- 属性 ----------------
+    public int LevelCap() { return 60 + 10 * this.rb; }
+    public double ExpNeed(int lv) { return Math.Floor(20 + 6 * Math.Pow(lv, 2.6)); }
+    public double RbMul() { return 1.0 + 0.35 * this.rb; }
+    public double SkillV(int k) { return this.skillLv[k] <= 0 ? 0 : LgData.SkillVal(this.cls * 4 + k, this.skillLv[k]); }
+    public bool SkillOpen(int k) { return this.level >= LgData.SkillUnlock[k] || this.rb > 0; }
+    public int CodexCount() { int n = 0; for (int i = 0; i < 120; i = i + 1) { if (this.codex[i]) { n = n + 1; } } return n; }
+    public int MonCodexCount() { int n = 0; for (int i = 0; i < 40; i = i + 1) { if (this.monKills[i] >= 200) { n = n + 1; } } return n; }
+
+    public void Refresh() {
+        LgFighter f = new LgFighter();
+        int L = this.level;
+        double rm = this.RbMul();
+        double[] mk = new double[] { 1.0, 1.15, 0.95 };
+        double[] dk = new double[] { 1.4, 0.7, 1.0 };
+        double[] hk = new double[] { 20, 12, 16 };
+        double mn0 = (1 + L * 0.55) * mk[this.cls] * rm; double mx0 = (3 + L * 1.15) * mk[this.cls] * rm;
+        double d0 = L * 0.22 * dk[this.cls] * rm; double d1 = L * 0.48 * dk[this.cls] * rm;
+        double m0 = L * 0.18 * (this.cls == 1 ? 1.2 : 1.0) * rm; double m1 = L * 0.4 * (this.cls == 1 ? 1.2 : 1.0) * rm;
+        double hpv = (40 + L * hk[this.cls]) * rm;
+        double luck = 0; double crit = 0.03;
+        for (int s = 0; s < LgData.Slots; s = s + 1) {
+            LgItem it = this.equip[s];
+            if (it == null) { continue; }
+            mn0 = mn0 + it.MainMin(); mx0 = mx0 + it.MainMax();
+            d0 = d0 + it.DefMin(); d1 = d1 + it.DefMax();
+            m0 = m0 + it.MdefMin(); m1 = m1 + it.MdefMax();
+            hpv = hpv + it.Hp(); luck = luck + it.Luck(); crit = crit + it.Crit();
+        }
+        // 宝石
+        mn0 = mn0 + LgData.GemVal(0, this.gemLv[0]) * 0.5; mx0 = mx0 + LgData.GemVal(0, this.gemLv[0]);
+        m0 = m0 + LgData.GemVal(1, this.gemLv[1]) * 0.5; m1 = m1 + LgData.GemVal(1, this.gemLv[1]);
+        hpv = hpv + LgData.GemVal(2, this.gemLv[2]);
+        d0 = d0 + LgData.GemVal(3, this.gemLv[3]) * 0.5; d1 = d1 + LgData.GemVal(3, this.gemLv[3]);
+        // 内功
+        hpv = hpv * (1 + 0.015 * this.innerLv);
+        d1 = d1 + this.innerLv; m1 = m1 + this.innerLv * 0.8;
+        // 图鉴 / 称号 / 行会技能
+        double am = 1 + 0.004 * this.CodexCount() + this.GuildSkillAtk();
+        double hm = 1 + 0.003 * this.MonCodexCount() + this.GuildSkillHp();
+        if (this.title >= 0) { am = am + LgData.TitleAtk[this.title]; hm = hm + LgData.TitleHp[this.title]; }
+        f.name = this.name; f.cls = this.cls; f.lv = L; f.isPlayer = true;
+        f.mnMin = Math.Floor(mn0 * am); f.mnMax = Math.Floor(mx0 * am);
+        f.defMin = Math.Floor(d0); f.defMax = Math.Floor(d1); f.mdefMin = Math.Floor(m0); f.mdefMax = Math.Floor(m1);
+        f.maxHp = Math.Floor(hpv * hm); f.hp = f.maxHp;
+        f.luck = luck; f.crit = crit;
+        f.magic = this.cls != 0;
+        f.dr = Math.Min(0.25, this.innerLv * 0.0025);
+        int c = this.cls * 4;
+        if (this.cls == 0) {
+            f.speed = 0.9; f.extra = this.SkillV(0) / 100.0;
+            if (this.skillLv[2] > 0) { f.burst = 1 + this.SkillV(2) / 100.0; f.burstCd = 10; }
+            f.dr = f.dr + this.SkillV(3) / 100.0;
+        } else if (this.cls == 1) {
+            f.speed = 1.15; f.extra = 0;
+            f.burst = 1 + this.SkillV(0) / 100.0; f.burstCd = 4;
+            f.dr = f.dr + this.SkillV(3) / 100.0;
+        } else {
+            f.speed = 1.0; f.extra = this.SkillV(0) / 100.0;
+            f.dot = f.Avg() * (this.SkillV(1) + this.SkillV(2)) / 100.0;
+            f.heal = f.Avg() * this.SkillV(3) / 100.0;
+        }
+        if (f.dr > 0.6) { f.dr = 0.6; }
+        this.me = f;
+        this.dirty = false;
+        if (this.hp > f.maxHp) { this.hp = f.maxHp; }
+    }
+    public double Power() { if (this.dirty) { this.Refresh(); } return this.me.Power(); }
+    public LgFighter Snapshot() { if (this.dirty) { this.Refresh(); } return this.me.Clone(); }
+
+    // ---------------- 经验 / 等级 ----------------
+    public void GainExp(double x) {
+        if (this.level >= this.LevelCap()) {
+            double need = this.ExpNeed(this.level);
+            this.exp = Math.Min(need, this.exp + x);
+            return;
+        }
+        this.exp = this.exp + x;
+        while (this.level < this.LevelCap() && this.exp >= this.ExpNeed(this.level)) {
+            this.exp = this.exp - this.ExpNeed(this.level);
+            this.level = this.level + 1;
+            this.dirty = true;
+            this.Refresh();
+            this.hp = this.me.maxHp;
+            this.Ev(ELevel, this.level, 0, 0, 0, null);
+            for (int k = 1; k < 4; k = k + 1) {
+                if (this.level == LgData.SkillUnlock[k] && this.skillLv[k] == 0) {
+                    this.skillLv[k] = 1; this.dirty = true;
+                    this.Toast(Tr.F("toast.newskill", "习得新技能「{0}」", LgData.T("skill", LgData.Skill, this.cls * 4 + k)));
+                }
+            }
+            if (this.level == this.LevelCap()) { this.Toast(Tr.T("toast.levelcap", "已达等级上限，前往「转生」突破")); }
+        }
+        if (this.level >= this.LevelCap()) { this.exp = Math.Min(this.exp, this.ExpNeed(this.level)); }
+        this.cnt[1] = this.level;
+    }
+    public bool CanRebirth() { return this.level >= this.LevelCap() && this.rb < 8; }
+    public double RebirthXiuwei() { return Math.Floor(3000 * Math.Pow(this.rb + 1, 2.2)); }
+    public double RebirthGold() { return Math.Floor(30000 * Math.Pow(this.rb + 1, 1.6)); }
+    public bool Rebirth() {
+        if (!this.CanRebirth() || this.xiuwei < this.RebirthXiuwei() || this.gold < this.RebirthGold()) { return false; }
+        this.xiuwei = this.xiuwei - this.RebirthXiuwei(); this.gold = this.gold - this.RebirthGold();
+        this.rb = this.rb + 1; this.exp = 0;
+        this.cnt[2] = this.rb;
+        this.dirty = true; this.Refresh(); this.hp = this.me.maxHp;
+        this.Broadcast(Tr.F("bc.rebirth", "【播报】{0} 完成第 {1} 次转生，等级上限提升至 {2}！", this.name, LgData.I(this.rb), LgData.I(this.LevelCap())), 0xFFFFD04A);
+        this.Ev(EBig, this.rb, 0, 0, 0, Tr.T("big.rebirth", "转生成功"));
+        return true;
+    }
+
+    // ---------------- 背包 / 装备 ----------------
+    public void Collect(LgItem it) {
+        int idx = LgItem.BagSlot(it.slot) * 10 + LgData.TierOf(it.il);
+        if (idx >= 0 && idx < 120 && !this.codex[idx]) {
+            this.codex[idx] = true;
+            this.dirty = true;
+            this.cnt[13] = this.CodexCount();
+        }
+    }
+    public int TargetSlot(LgItem it) {
+        int s = it.slot;
+        if (s == 4 || s == 5) { if (this.equip[4] == null) { return 4; } if (this.equip[5] == null) { return 5; } return this.equip[4].Score() <= this.equip[5].Score() ? 4 : 5; }
+        if (s == 6 || s == 7) { if (this.equip[6] == null) { return 6; } if (this.equip[7] == null) { return 7; } return this.equip[6].Score() <= this.equip[7].Score() ? 6 : 7; }
+        return s;
+    }
+    public double Gain(LgItem it) {
+        if (it.cls != this.cls && (it.slot == 0 || it.slot == 2)) { return -1; }
+        LgItem cur = this.equip[this.TargetSlot(it)];
+        return it.Score() - (cur == null ? 0 : cur.Score());
+    }
+    public int UpgradeCount() { int n = 0; for (int i = 0; i < this.bag.Count; i = i + 1) { if (this.IsUpgrade(this.bag[i])) { n = n + 1; } } return n; }
+    public bool IsUpgrade(LgItem it) { return this.Gain(it) > 0.0001; }
+    public void Equip(int bi) {
+        if (bi < 0 || bi >= this.bag.Count) { return; }
+        LgItem it = this.bag[bi];
+        if (it.cls != this.cls && (it.slot == 0 || it.slot == 2)) { this.Toast(Tr.T("toast.wrongcls", "职业不符，无法穿戴")); return; }
+        int s = this.TargetSlot(it);
+        LgItem old = this.equip[s];
+        it.slot = s; it.isNew = false;
+        this.equip[s] = it;
+        this.bag.RemoveAt(bi);
+        if (old != null) { old.slot = LgItem.BagSlot(old.slot); this.bag.Add(old); }
+        this.dirty = true;
+        this.Refresh();
+    }
+    public void Unequip(int s) {
+        if (this.equip[s] == null || this.bag.Count >= BagMax) { return; }
+        LgItem it = this.equip[s];
+        it.slot = LgItem.BagSlot(s);
+        this.bag.Add(it); this.equip[s] = null;
+        this.dirty = true; this.Refresh();
+    }
+    public bool AddItem(LgItem it) {
+        this.Collect(it);
+        if (this.autoRecycle >= 0 && it.rar <= this.autoRecycle && !this.IsUpgrade(it)) { this.RecycleItem(it); return false; }
+        if (this.bag.Count >= BagMax) { this.RecycleItem(it); return false; }
+        it.isNew = true;
+        this.bag.Add(it);
+        return true;
+    }
+    public void RecycleItem(LgItem it) {
+        this.gold = this.gold + it.RecycleGold(); this.cnt[14] = this.cnt[14] + it.RecycleGold();
+        this.stones = this.stones + it.RecycleStone();
+        if (it.RecycleGem() > 0) { this.ingot = this.ingot + it.RecycleGem(); }
+    }
+    // 一键：穿更好的
+    public int AutoEquip() {
+        int n = 0;
+        bool ch = true;
+        while (ch) {
+            ch = false;
+            int best = -1; double bg = 0;
+            for (int i = 0; i < this.bag.Count; i = i + 1) { double g = this.Gain(this.bag[i]); if (g > bg) { bg = g; best = i; } }
+            if (best >= 0) { this.Equip(best); n = n + 1; ch = true; }
+        }
+        return n;
+    }
+    // 回收：稀有度 ≤ maxRar 且未锁定、非更好
+    public int RecycleBag(int maxRar) {
+        int n = 0; int i = 0;
+        while (i < this.bag.Count) {
+            LgItem it = this.bag[i];
+            if (!it.locked && it.rar <= maxRar && !this.IsUpgrade(it)) { this.RecycleItem(it); this.bag.RemoveAt(i); n = n + 1; } else { i = i + 1; }
+        }
+        return n;
+    }
+    public void SortBag() {
+        for (int i = 1; i < this.bag.Count; i = i + 1) {
+            int j = i;
+            while (j > 0 && this.ItemKey(this.bag[j]) > this.ItemKey(this.bag[j - 1])) { LgItem t = this.bag[j]; this.bag[j] = this.bag[j - 1]; this.bag[j - 1] = t; j = j - 1; }
+        }
+    }
+    double ItemKey(LgItem it) { return it.rar * 100000 + it.il * 100 + (11 - it.slot); }
+
+    public LgItem RollItem(int il, int minRar, double luckBonus) {
+        double r = this.rng.Unit() * 100;
+        double up = luckBonus;
+        int rar = r < 0.04 + up * 0.04 ? 5 : (r < 0.5 + up * 0.3 ? 4 : (r < 3.5 + up * 1.5 ? 3 : (r < 14 + up * 3 ? 2 : (r < 40 ? 1 : 0))));
+        if (rar < minRar) { rar = minRar; }
+        int slot = this.rng.Range(10);
+        int[] map = new int[] { 0, 1, 2, 3, 4, 6, 8, 9, 10, 11 };
+        int s = map[slot];
+        int c = this.rng.Range(100) < 85 ? this.cls : this.rng.Range(3);
+        int coef = 80 + this.rng.Range(41);
+        if (this.rng.Range(100) < 6) { coef = coef + 20 + this.rng.Range(30); }
+        int lv = il + this.rng.Range(5) - 2;
+        if (lv < 1) { lv = 1; }
+        return LgItem.Make(s, lv, rar, coef, c);
+    }
+
+    // ---------------- 地图挂机 ----------------
+    public bool MapOpen(int m) { return this.level >= LgData.MapLv[m] && this.rb >= LgData.MapRb[m]; }
+    public void GoMap(int m) {
+        if (!this.MapOpen(m)) { this.Toast(Tr.F("toast.needlv", "需要 {0}", LgGame.ReqText(LgData.MapRb[m], LgData.MapLv[m]))); return; }
+        this.map = m; this.mobs.Clear(); this.target = null; this.hunting = true;
+        this.hx = 350; this.hy = 150;
+        this.HLog(Tr.F("log.goto", "【提示】传送至「{0}」，开始自动挂机……", LgData.T("map", LgData.Map, m)), 0xFFFFD04A);
+    }
+    public int BestMap() { int b = 0; for (int m = 0; m < 10; m = m + 1) { if (this.MapOpen(m)) { b = m; } } return b; }
+
+    LgMob SpawnMob() {
+        LgMob m = new LgMob();
+        int k = this.rng.Range(3);
+        m.kind = this.map * 4 + k;
+        int ml = LgData.MonLv(this.map, k);
+        m.f = LgFighter.Monster(LgData.MonName(m.kind), ml, 1.0 + 0.05 * k, LgData.MonShape[m.kind]);
+        m.x = 40 + this.rng.Unit() * 620; m.y = 30 + this.rng.Unit() * 240;
+        m.atkT = 1;
+        this.mobs.Add(m);
+        if (this.rng.Range(100) < 35) { this.HLog(Tr.F("log.spawn", "【信息】{0} 出现在 ({1})", m.f.name, LgData.I((int)m.x) + "," + LgData.I((int)m.y)), 0xFF7AC8FF); }
+        return m;
+    }
+
+    public void TickHunt(double dt) {
+        if (!this.hunting) { this.hp = Math.Min(this.me.maxHp, this.hp + this.me.maxHp * 0.05 * dt); return; }
+        if (this.dirty) { this.Refresh(); }
+        this.sessTime = this.sessTime + dt;
+        this.atkAnim = Math.Max(0, this.atkAnim - dt);
+        if (this.deadT > 0) {
+            this.deadT = this.deadT - dt;
+            if (this.deadT <= 0) { this.hp = this.me.maxHp; this.hx = 350; this.hy = 150; this.HLog(Tr.T("log.revive", "【提示】原地复活，继续挂机。"), 0xFFFFD04A); }
+            return;
+        }
+        // 刷怪
+        int alive = 0;
+        for (int i = 0; i < this.mobs.Count; i = i + 1) { if (this.mobs[i].dieT <= 0) { alive = alive + 1; } }
+        this.spawnT = this.spawnT - dt;
+        if (alive < 7 && this.spawnT <= 0) { this.SpawnMob(); this.spawnT = 0.9; }
+        // 尸体清理
+        int n = 0;
+        while (n < this.mobs.Count) {
+            LgMob m = this.mobs[n];
+            m.hitT = Math.Max(0, m.hitT - dt);
+            if (m.dieT > 0) { m.dieT = m.dieT - dt; if (m.dieT <= 0.0001) { this.mobs.RemoveAt(n); continue; } }
+            n = n + 1;
+        }
+        // 选目标：最近
+        if (this.target == null || this.target.dieT > 0) {
+            this.target = null; double bd = 1e9;
+            for (int i = 0; i < this.mobs.Count; i = i + 1) {
+                LgMob m = this.mobs[i];
+                if (m.dieT > 0) { continue; }
+                double d = (m.x - this.hx) * (m.x - this.hx) + (m.y - this.hy) * (m.y - this.hy);
+                if (d < bd) { bd = d; this.target = m; }
+            }
+        }
+        LgMob t = this.target;
+        double range = this.cls == 1 ? 150 : (this.cls == 2 ? 110 : 46);
+        bool inCombat = false;
+        if (t != null) {
+            double dx = t.x - this.hx; double dy = t.y - this.hy;
+            double dist = Math.Sqrt(dx * dx + dy * dy);
+            if (dist > range) {
+                double sp = 200 * dt;
+                this.hx = this.hx + dx / dist * Math.Min(sp, dist - range + 1);
+                this.hy = this.hy + dy / dist * Math.Min(sp, dist - range + 1);
+            } else {
+                inCombat = true;
+                this.atkT = this.atkT - dt;
+                if (this.atkT <= 0) {
+                    this.atkT = this.me.speed;
+                    this.atkAnim = 0.25;
+                    this.HitMob(t, 1 + this.me.extra, false);
+                }
+                this.Skills(dt, t);
+            }
+        }
+        // 怪物反击（靠近的怪会围上来）
+        for (int i = 0; i < this.mobs.Count; i = i + 1) {
+            LgMob m = this.mobs[i];
+            if (m.dieT > 0) { continue; }
+            double dx = this.hx - m.x; double dy = this.hy - m.y;
+            double dist = Math.Sqrt(dx * dx + dy * dy);
+            bool aggro = m == t || dist < 120;
+            if (!aggro) { continue; }
+            if (dist > 40) { double sp = 70 * dt; m.x = m.x + dx / dist * sp; m.y = m.y + dy / dist * sp; }
+            else {
+                inCombat = true;
+                m.atkT = m.atkT - dt;
+                if (m.atkT <= 0) {
+                    m.atkT = m.f.speed;
+                    bool[] c = new bool[1];
+                    double d = LgDuel.Hit(m.f, this.me, 1, this.rng, c);
+                    this.hp = this.hp - d;
+                    this.Ev(EHurt, d, this.hx, this.hy, 0, null);
+                    if (this.hp <= 0) { this.Die(m); return; }
+                }
+            }
+            if (m.poison > 0) { m.poison = m.poison - dt; }
+        }
+        // 每秒持续伤害（灵狐 / 中毒）
+        this.dotT = this.dotT + dt;
+        if (this.dotT >= 1) {
+            this.dotT = this.dotT - 1;
+            if (this.cls == 2 && t != null && t.dieT <= 0 && inCombat) {
+                double d = Math.Floor(this.me.dot * (0.9 + this.rng.Unit() * 0.2));
+                if (d > 0) { this.Damage(t, d, false, true); }
+            }
+        }
+        if (!inCombat) { this.hp = Math.Min(this.me.maxHp, this.hp + this.me.maxHp * 0.03 * dt); }
+    }
+
+    void Skills(double dt, LgMob t) {
+        int c = this.cls;
+        this.skT1 = this.skT1 - dt; this.skT2 = this.skT2 - dt; this.skT3 = this.skT3 - dt;
+        if (c == 0) {
+            if (this.skillLv[1] > 0 && this.skT1 <= 0) { this.skT1 = 6; this.Ev(ESkill, 1, t.x, t.y, 0, null); this.Aoe(t, 110, this.SkillV(1) / 100.0, 99); }
+            if (this.skillLv[2] > 0 && this.skT2 <= 0) { this.skT2 = 10; this.Ev(ESkill, 2, t.x, t.y, 0, null); this.HitMob(t, 1 + this.SkillV(2) / 100.0, true); }
+        } else if (c == 1) {
+            if (this.skT3 <= 0) { this.skT3 = 4; this.Ev(ESkill, 0, t.x, t.y, 0, null); this.HitMob(t, 1 + this.SkillV(0) / 100.0, true); }
+            if (this.skillLv[1] > 0 && this.skT1 <= 0) { this.skT1 = 7; this.Ev(ESkill, 1, t.x, t.y, 0, null); this.Aoe(t, 160, this.SkillV(1) / 100.0, 3); }
+            if (this.skillLv[2] > 0 && this.skT2 <= 0) { this.skT2 = 12; this.Ev(ESkill, 2, t.x, t.y, 0, null); this.Aoe(t, 400, this.SkillV(2) / 100.0, 99); }
+        } else {
+            if (this.skillLv[3] > 0 && this.skT2 <= 0 && this.hp < this.me.maxHp * 0.7) { this.skT2 = 8; this.hp = Math.Min(this.me.maxHp, this.hp + this.me.heal); this.Ev(ESkill, 3, this.hx, this.hy, 0, null); }
+        }
+    }
+    void Aoe(LgMob t, double r, double mul, int maxN) {
+        int n = 0;
+        for (int i = 0; i < this.mobs.Count && n < maxN; i = i + 1) {
+            LgMob m = this.mobs[i];
+            if (m.dieT > 0) { continue; }
+            double dx = m.x - t.x; double dy = m.y - t.y;
+            if (dx * dx + dy * dy <= r * r) { this.HitMob(m, mul, true); n = n + 1; }
+        }
+    }
+    void HitMob(LgMob m, double mul, bool skill) {
+        if (m == null || m.dieT > 0) { return; }
+        bool[] c = new bool[1];
+        double d = LgDuel.Hit(this.me, m.f, mul, this.rng, c);
+        this.Damage(m, d, c[0] || skill, false);
+    }
+    void Damage(LgMob m, double d, bool big, bool dot) {
+        m.f.hp = m.f.hp - d; m.hitT = 0.15;
+        this.Ev(EHit, d, m.x, m.y, big ? 1 : (dot ? 2 : 0), null);
+        if (m.f.hp <= 0) { this.KillMob(m); }
+    }
+    public int deaths;
+    void Die(LgMob by) {
+        this.hp = 0; this.deadT = 4; this.deaths = this.deaths + 1;
+        this.target = null;
+        this.HLogK(Tr.F("log.death", "【战斗】你被 {0} 击败！建议更换低级地图或提升装备。", by.f.name), 0xFFFF5A4A, 2);
+        this.Ev(EDeath, 0, this.hx, this.hy, 0, by.f.name);
+        this.mobs.Clear();
+    }
+
+    void KillMob(LgMob m) {
+        m.dieT = 0.5;
+        int ml = m.f.lv;
+        double xp = Math.Floor((3 + 0.55 * Math.Pow(ml, 1.55)) * (1 + 0.1 * this.rb) * (1 + this.GuildSkillExp()));
+        double g = Math.Floor((2 + ml * 1.3) * (0.8 + this.rng.Unit() * 0.4));
+        this.kills = this.kills + 1; this.sessKills = this.sessKills + 1; this.sessExp = this.sessExp + xp; this.sessGold = this.sessGold + g;
+        this.cnt[0] = this.kills;
+        this.monKills[m.kind] = this.monKills[m.kind] + 1;
+        if (this.monKills[m.kind] == 200) { this.dirty = true; this.Toast(Tr.F("toast.moncodex", "怪物图鉴点亮：{0}", LgData.MonName(m.kind))); }
+        this.gold = this.gold + g; this.cnt[14] = this.cnt[14] + g;
+        this.xiuwei = this.xiuwei + Math.Floor(1 + ml * 0.08);
+        this.DailyAdd(0, 1);
+        this.Ev(EKill, g, m.x, m.y, 0, null);
+        this.GainExp(xp);
+        this.HLog(Tr.F("log.kill", "【提示】{0} 死亡，获得经验 {1}、金币 {2}", m.f.name, LgData.N(xp), LgData.N(g)), 0xFFE8E0D0);
+        // 掉落
+        double r = this.rng.Unit();
+        if (r < 0.075 + this.map * 0.003) {
+            LgItem it = this.RollItem(ml, 0, this.me.luck);
+            this.dropRar[it.rar] = this.dropRar[it.rar] + 1;
+            bool kept = this.AddItem(it);
+            if (it.rar >= 2) { this.HLogK(kept ? Tr.F("log.drop", "【掉落】{0}·{1}", LgData.T("rar", LgData.Rar, it.rar), it.Name()) : Tr.F("log.dropauto", "【掉落】{0}·{1}（已自动回收）", LgData.T("rar", LgData.Rar, it.rar), it.Name()), LgData.RarColor[it.rar], 1); }
+            this.Ev(EDrop, it.rar, m.x, m.y, it.rar, it.Name());
+            if (it.rar >= 4) { this.Broadcast(Tr.F("bc.drop", "【播报】{0} 在{1}击杀{2}", this.name, LgData.T("map", LgData.Map, this.map), m.f.name) + Tr.F("bc.drop2", "，获得{0}！", LgData.T("rar", LgData.Rar, it.rar) + "·" + it.Name()), LgData.RarColor[it.rar]); }
+        }
+        double r2 = this.rng.Unit();
+        if (r2 < 0.05) { this.stones = this.stones + 1 + this.map / 3; }
+        else if (r2 < 0.075) { this.iron = this.iron + 1; }
+        else if (r2 < 0.095) { this.pages = this.pages + 1; }
+        else if (r2 < 0.103) { int gt = this.rng.Range(4); this.gemInv[gt * 12 + 1] = this.gemInv[gt * 12 + 1] + 1; this.HLogK(Tr.F("log.dropgem", "【掉落】{0} 1级", LgData.T("gem", LgData.Gem, gt)), LgData.GemColor[gt], 1); }
+        else if (r2 < 0.106) { this.keys = this.keys + 1; this.HLogK(Tr.T("log.dropkey", "【掉落】寻宝钥匙 ×1"), 0xFFFFD04A, 1); }
+        this.CheckAch();
+    }
+
+    // ---------------- 主循环 ----------------
+    public void Tick(double dt) {
+        this.clock = this.clock + dt;
+        this.playTime = this.playTime + dt;
+        this.TickHunt(dt);
+        this.TickSys(dt);
+        this.TickWorld(dt);
+    }
+
+    // ---------------- 离线 ----------------
+    // 用当前地图做一次模拟估算每只怪的平均耗时
+    public double KillSeconds() {
+        if (this.dirty) { this.Refresh(); }
+        int ml = LgData.MonLv(this.map, 1);
+        LgFighter mon = LgFighter.Monster("x", ml, 1.05, 0);
+        double avg = LgDuel.Hit(this.me, mon, 1 + this.me.extra, new KRng(7), new bool[1]);
+        double dps = avg / this.me.speed + this.me.dot;
+        if (this.cls == 1) { dps = dps * 1.8; }
+        if (this.cls == 0 && this.skillLv[1] > 0) { dps = dps * 1.3; }
+        return Math.Max(0.8, mon.maxHp / Math.Max(1, dps)) + 1.4;
+    }
+    public string Offline(double sec) {
+        if (sec < 120) { return null; }
+        double cap = 12 * 3600;
+        if (sec > cap) { sec = cap; }
+        double per = this.KillSeconds();
+        int n = (int)Math.Floor(sec / per * 0.6);
+        int ml = LgData.MonLv(this.map, 1);
+        double xp = n * Math.Floor((3 + 0.55 * Math.Pow(ml, 1.55)) * (1 + 0.1 * this.rb) * (1 + this.GuildSkillExp()));
+        double g = n * (2 + ml * 1.3);
+        int lv0 = this.level;
+        this.GainExp(xp);
+        this.gold = this.gold + g; this.cnt[14] = this.cnt[14] + g;
+        this.xiuwei = this.xiuwei + n * Math.Floor(1 + ml * 0.08);
+        this.kills = this.kills + n; this.cnt[0] = this.kills;
+        int drops = (int)(n * 0.075);
+        int kept = 0;
+        for (int i = 0; i < drops && i < 400; i = i + 1) {
+            LgItem it = this.RollItem(ml, 0, this.me.luck);
+            if (this.AddItem(it)) { kept = kept + 1; }
+        }
+        this.stones = this.stones + Math.Floor(n * 0.05);
+        this.events.Clear();
+        string s = Tr.F("off.body1", "击杀 {0} 只怪物，经验 +{1}，金币 +{2}", LgData.N(n), LgData.N(xp), LgData.N(g)) + Tr.F("off.body2", "，强化石 +{0}，装备 {1} 件（保留 {2} 件）", LgData.N(Math.Floor(n * 0.05)), LgData.I(drops), LgData.I(kept));
+        if (this.level > lv0) { s = s + Tr.F("off.lv", "，等级 {0} → {1}", LgData.I(lv0), LgData.I(this.level)); }
+        return s;
+    }
+}

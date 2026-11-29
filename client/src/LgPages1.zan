@@ -1,0 +1,422 @@
+using System;
+using System.Collections.Generic;
+using Gui;
+using Kit;
+
+// 战斗类页面：挂机、地图、首领巢穴、世界首领、回廊、英灵塔、竞技、押运、行会、攻城、单挑视图。
+public partial class LgApp {
+    public int MonCol(int kind) { return G.Lerp(LgData.MapColor[kind / 4], 0xFFFFFFFF, (kind % 4) * 0.12); }
+
+    void Plate(double cx, double y, string s, int col, int bg) {
+        double w = G.Measure(s, 11) + 12;
+        G.RRect(cx - w / 2, y - 8, w, 16, 4, bg);
+        G.RStroke(cx - w / 2, y - 8, w, 16, 4, G.A(col, 0.8), 1);
+        LgArt.Tri(cx - 4, y + 8, cx + 4, y + 8, cx, y + 13, bg);
+        G.TextC(cx, y, s, col, 11, true);
+    }
+
+    void PageHunt() {
+        LgGame g = this.g;
+        int m = g.map;
+        double fx = CX + 8; double fy = CY + 36; double fw = 474; double fh = 324;
+        G.TextL(CX + 14, CY + 18, LgData.T("map", LgData.Map, m), LgUi.Gold, 18, true);
+        TL(CX + 14 + G.Measure(LgData.T("map", LgData.Map, m), 18) + 12, CY + 19, Tr.F("hunt.monlv", "怪物 {0} 级", LgData.I(LgData.MonLv(m, 0)) + "-" + LgData.I(LgData.MonLv(m, 2))), LgUi.Dim, 13, false, 340 - G.Measure(LgData.T("map", LgData.Map, m), 18));
+        if (LgUi.Btn(CX + 370, CY + 6, 50, 24, Tr.T("hunt.prev", "上图"), m > 0 && g.MapOpen(m - 1))) { g.GoMap(m - 1); }
+        if (LgUi.Btn(CX + 426, CY + 6, 50, 24, Tr.T("hunt.next", "下图"), m < 9 && g.MapOpen(m + 1))) { g.GoMap(m + 1); }
+        // 场地
+        int mc = LgData.MapColor[m];
+        G.RGrad(fx, fy, fw, fh, 4, G.Lerp(mc, 0xFF0A0806, 0.82), G.Lerp(mc, 0xFF050403, 0.9));
+        for (int i = 0; i < 26; i = i + 1) {
+            double px = fx + 10 + (i * 137) % (int)(fw - 20); double py = fy + 10 + (i * 83) % (int)(fh - 20);
+            G.Circle(px, py, 2 + i % 3, G.A(G.Lerp(mc, 0xFF000000, 0.4), 0.5));
+            if (i % 4 == 0) { G.Line(px, py, px + 6, py - 8, G.A(G.Lerp(mc, 0xFF000000, 0.3), 0.6), 1.5); }
+        }
+        G.RStroke(fx, fy, fw, fh, 4, 0xFF5A4228, 1);
+        // 怪
+        for (int i = 0; i < g.mobs.Count; i = i + 1) {
+            LgMob mb = g.mobs[i];
+            double sx = MX0 + mb.x * 0.66; double sy = MY0 + 20 + mb.y;
+            LgArt.Monster(LgData.MonShape[mb.kind], this.MonCol(mb.kind), sx, sy, 0.36, this.time + i, mb.hitT, mb.dieT, false, mc);
+            if (mb.dieT <= 0) {
+                this.Plate(sx, sy - 52, mb.f.name, mb == g.target ? 0xFFFF8A6A : 0xFFD8E8F0, 0xE0102030);
+                LgUi.Bar(sx - 18, sy - 40, 36, 4, mb.f.hp / mb.f.maxHp, 0xFFA02A2A, 0xFFFF6A5A);
+            }
+        }
+        // 英雄
+        double hx = MX0 + g.hx * 0.66; double hy = MY0 + 20 + g.hy;
+        if (g.deadT <= 0) {
+            LgArt.Hero(g.cls, hx, hy, 0.42, this.time, g.atkAnim, 0, false, false);
+            if (g.cls != 0 && g.atkAnim > 0.1 && g.target != null) {
+                double tx = MX0 + g.target.x * 0.66; double ty = MY0 + 20 + g.target.y;
+                double p = 1 - (g.atkAnim - 0.1) / 0.15;
+                int cc = g.cls == 1 ? 0xFFFF8A3A : 0xFF8AE0A0;
+                G.Glow(hx + (tx - hx) * p, hy - 24 + (ty - hy) * p, 10, cc, 220);
+            }
+            if (g.cls == 2 && g.skillLv[1] > 0) {
+                double ox = hx - 22 + Math.Sin(this.time * 3) * 4;
+                LgArt.Ellipse(ox, hy - 6, 9, 5, 0xFFE8A060); G.Circle(ox - 8, hy - 10, 4, 0xFFE8A060);
+            }
+            this.Plate(hx, hy - 50, g.name, 0xFFFFE07A, 0xE0302010);
+            LgUi.Bar(hx - 20, hy - 38, 40, 4, g.hp / g.me.maxHp, 0xFF2A8A3A, 0xFF7FE08A);
+        } else {
+            G.TextC(hx, hy - 10, Tr.F("hunt.reviving", "复活中 {0}", LgData.I((int)Math.Ceiling(g.deadT))), LgUi.Red, 14, true);
+        }
+        // 战报
+        double ly = fy + fh + 8;
+        LgUi.Inset(fx, ly, fw, CY + CH - ly - 44);
+        double yy = CY + CH - 52;
+        for (int i = g.hlog.Count - 1; i >= 0 && yy > ly + 10; i = i - 1) {
+            string s = g.hlog[i];
+            G.TextL(fx + 10, yy, s, g.hlogCol[i], 13, false);
+            yy = yy - 19;
+        }
+        double by = CY + CH - 36;
+        if (LgUi.BtnC(fx, by, 120, 28, g.hunting ? Tr.T("hunt.pause", "暂停挂机") : Tr.T("hunt.start", "开始挂机"), true, g.hunting ? 0 : 2)) { g.hunting = !g.hunting; }
+        if (LgUi.Btn(fx + 128, by, 100, 28, LgData.T("nav", NavTop, 1), true)) { this.Go(1); }
+        TL(fx + 240, by + 14, Tr.T("hunt.offnote", "离线后继续挂机，上线结算收益"), LgUi.Dim, 12, false, 230);
+        // 首领面板
+        double bx = CX + 490; double bw = CW - 498;
+        LgUi.Inset(bx, CY + 8, bw, CH - 16);
+        LgFighter b = g.MapBoss(m);
+        G.Glow(bx + bw / 2, CY + 140, 90, mc, 60);
+        LgArt.Monster(b.shape, this.MonCol(m * 4 + 3), bx + bw / 2, CY + 200, 0.9, this.time, 0, 0, true, mc);
+        TC(bx + bw / 2, CY + 30, b.name, 0xFFFF8A6A, 17, true, bw - 16);
+        TC(bx + bw / 2, CY + 52, Tr.F("ui.lvpow", "等级 {0} · 战力 {1}", LgData.I(b.lv), LgData.N(b.Power())), LgUi.Dim, 12, false, bw - 16);
+        double sy = CY + 226;
+        TC(bx + bw / 2, sy, g.mbFirst[m] ? Tr.T("hunt.firstdone", "已首杀 · 可扫荡") : Tr.T("hunt.firstreward", "首次击杀奖励 50 元宝"), g.mbFirst[m] ? LgUi.Green : 0xFFFFD04A, 14, true, bw - 16);
+        LgUi.KV(bx + 14, sy + 26, Tr.T("stat.hp", "生命"), LgData.N(b.maxHp), 0xFFFF8A7A);
+        LgUi.KV(bx + 14, sy + 46, Tr.T("stat.atk", "攻击"), LgData.Rng2(b.mnMin, b.mnMax), 0xFFFFC07A);
+        LgUi.KV(bx + 14, sy + 66, Tr.T("stat.def", "防御"), LgData.Rng2(b.defMin, b.defMax), 0xFF9ACBFF);
+        LgUi.KV(bx + 14, sy + 86, Tr.T("ui.drops", "掉落"), Tr.T("hunt.bossdrop", "2 件优秀以上装备"), LgData.RarColor[2]);
+        double ratio = g.Power() / Math.Max(1, b.Power());
+        string adv = ratio >= 1.2 ? Tr.T("adv.easy", "稳胜") : (ratio >= 0.85 ? Tr.T("adv.even", "势均力敌") : Tr.T("adv.hard", "凶险"));
+        TL(bx + 14, sy + 110, Tr.F("hunt.mypow", "我方战力 {0}（{1}）", LgData.N(g.Power()), adv), ratio >= 1 ? LgUi.Green : LgUi.Red, 13, true, bw - 28);
+        if (LgUi.BtnC(bx + 14, sy + 134, bw - 28, 34, Tr.F("hunt.fight", "挑战首领（剩余 {0} 次）", LgData.I(g.bossTries)), g.bossTries > 0, 1)) { g.FightMapBoss(m); this.duelShow = true; }
+        if (LgUi.Btn(bx + 14, sy + 176, bw - 28, 30, Tr.T("ui.sweep", "扫荡"), g.mbFirst[m] && g.bossTries > 0)) { if (g.SweepMapBoss(m)) { this.fx.Burst(bx + bw / 2, CY + 180, 30, LgUi.Gold, 260, 3); Sfx.Coin(); } }
+        LgArt.Wrap(bx + 14, sy + 220, bw - 28, Tr.T("hunt.bossnote", "首领挑战次数每日 5 次，全部地图共享。首杀后可一键扫荡。"), LgUi.Dim, 12, 17);
+    }
+
+    void PageMaps() {
+        LgGame g = this.g;
+        LgUi.Header(CX + 10, CY + 8, CW - 20, LgData.T("nav", NavTop, 1));
+        for (int m = 0; m < 10; m = m + 1) {
+            double x = CX + 14 + (m % 2) * 368; double y = CY + 48 + (m / 2) * 100; double w = 360; double h = 92;
+            bool open = g.MapOpen(m);
+            bool on = g.map == m;
+            bool hov = open && Ui.Hit(x, y, w, h);
+            int mc = LgData.MapColor[m];
+            G.RGrad(x, y, w, h, 5, G.Lerp(mc, 0xFF0A0806, on ? 0.6 : 0.8), 0xFF0A0806);
+            G.RStroke(x, y, w, h, 5, on ? 0xFFFFD27A : (hov ? G.Lerp(mc, 0xFFFFFFFF, 0.3) : G.A(mc, 0.5)), on ? 2 : 1);
+            LgArt.Monster(LgData.MonShape[m * 4 + 3], this.MonCol(m * 4 + 3), x + 50, y + 80, 0.42, this.time + m, 0, 0, false, mc);
+            TL(x + 100, y + 20, LgData.T("map", LgData.Map, m), open ? LgUi.Paper : LgUi.Dim, 17, true, 130);
+            string req = LgGame.ReqText(LgData.MapRb[m], LgData.MapLv[m]);
+            TR(x + w - 12, y + 20, open ? Tr.F("hunt.monlv", "怪物 {0} 级", LgData.I(LgData.MonLv(m, 0)) + "-" + LgData.I(LgData.MonLv(m, 3))) : Tr.F("toast.needlv", "需要 {0}", req), open ? LgUi.Dim : LgUi.Red, 12, false, 120);
+            LgArt.Wrap(x + 100, y + 34, w - 112, LgData.T("mapdesc", LgData.MapDesc, m), 0xFFB8AC98, 12, 17);
+            TL(x + 100, y + 78, Tr.F("maps.boss", "首领：{0}", LgData.MonBase(m * 4 + 3)), 0xFFFF9A7A, 12, false, 180);
+            if (on) { G.TextR(x + w - 12, y + 78, Tr.T("maps.here", "挂机中"), LgUi.Green, 12, true); }
+            if (hov && Ui.Click(x, y, w, h)) { g.GoMap(m); this.Go(0); Sfx.Stamp(); }
+        }
+    }
+
+    void PageLair() {
+        LgGame g = this.g;
+        LgUi.Header(CX + 10, CY + 8, CW - 20, Tr.T("lair.head", "首领巢穴 · 个人首领（每只 1 小时复活）"));
+        for (int i = 0; i < 8; i = i + 1) {
+            double x = CX + 14 + (i % 4) * 182; double y = CY + 48 + (i / 4) * 254; double w = 176; double h = 246;
+            LgFighter b = g.LairBoss(i);
+            bool ready = g.clock >= g.lairCd[i];
+            bool lvOk = g.level >= LgData.LairLv[i] - 5 || g.rb > 0;
+            LgUi.Inset(x, y, w, h);
+            int col = LgData.MapColor[Math.Min(9, i + 2)];
+            G.Glow(x + w / 2, y + 90, 70, col, ready ? 60 : 20);
+            LgArt.Monster(LgData.LairShape[i], col, x + w / 2, y + 130, 0.62, this.time + i, 0, 0, true, col);
+            if (!ready) { G.RRect(x + 2, y + 2, w - 4, 140, 4, 0x90000000); G.TextC(x + w / 2, y + 80, LgData.Dur(g.lairCd[i] - g.clock), LgUi.Dim, 14, true); }
+            TC(x + w / 2, y + 156, LgData.T("lair", LgData.Lair, i), 0xFFFF9A7A, 15, true, w - 12);
+            TC(x + w / 2, y + 176, Tr.F("ui.lvpow", "等级 {0} · 战力 {1}", LgData.I(LgData.LairLv[i]), LgData.N(b.Power())), LgUi.Dim, 11, false, w - 12);
+            TC(x + w / 2, y + 194, Tr.T("lair.drops", "必掉 2 件精良+ 装备、宝石"), LgData.RarColor[3], 11, false, w - 12);
+            string lab = !lvOk ? Tr.F("lair.openat", "{0} 级开放", LgData.I(LgData.LairLv[i] - 5)) : (ready ? Tr.T("ui.fight", "挑战") : Tr.T("st.dead", "复活中"));
+            if (LgUi.BtnC(x + 18, y + 208, w - 36, 28, lab, lvOk && ready, 1)) { g.FightLair(i); this.duelShow = true; }
+        }
+    }
+
+    void PageWorldBoss() {
+        LgGame g = this.g;
+        LgUi.Header(CX + 10, CY + 8, CW - 20, Tr.T("duel.t.wb", "世界首领 · 灾厄巨兽"));
+        LgFighter b = g.WorldBoss();
+        bool open = g.WorldBossOpen();
+        G.Glow(CX + 200, CY + 230, 200, 0xFFFF4A2A, open ? 90 : 30);
+        LgArt.Dragon(0xFFB03A2A, CX + 200, CY + 400, 1.15, this.time, 0, 0, true);
+        TC(CX + 200, CY + 70, open ? Tr.T("wb.raging", "灾厄巨兽正在肆虐！") : Tr.F("wb.next", "下次降临：{0}", LgData.Dur(g.wbNext - g.clock)), open ? LgUi.Red : LgUi.Paper, 18, true, 370);
+        double x = CX + 400; double y = CY + 54;
+        LgUi.Inset(x, y, CW - 414, 290);
+        G.TextL(x + 14, y + 20, Tr.T("ui.rules", "规则"), LgUi.Gold, 15, true);
+        LgArt.Wrap(x + 14, y + 36, CW - 442, Tr.T("wb.rules", "每 2 小时降临一次，持续 30 分钟。每次降临可挑战 1 次，45 秒内比拼伤害，按伤害排名通过邮件发放奖励（前 3 名额外获得史诗以上装备）。其余参与者为 AI 模拟。"), LgUi.Paper, 13, 20);
+        TL(x + 14, y + 150, Tr.F("wb.stats", "首领等级 {0}  生命 {1}", LgData.I(b.lv), LgData.N(b.maxHp)), LgUi.Dim, 13, false, CW - 442);
+        G.TextL(x + 14, y + 172, Tr.F("ui.mypow", "你的战力 {0}", LgData.N(g.Power())), LgUi.Dim, 13, false);
+        if (LgUi.BtnC(x + 14, y + 200, 200, 40, open ? (g.wbDone >= g.wbSpawn ? Tr.T("wb.done", "本轮已挑战") : Tr.T("wb.fight", "挑战巨兽")) : Tr.T("wb.closed", "尚未降临"), open && g.wbDone < g.wbSpawn, 1)) { g.FightWorldBoss(); this.duelShow = true; }
+        // 上次排名
+        double ry = CY + 356;
+        LgUi.Inset(x, ry, CW - 414, CH - 370);
+        G.TextL(x + 14, ry + 18, Tr.T("wb.last", "上次伤害排行"), LgUi.Gold, 14, true);
+        for (int i = 0; i < g.wbRank.Count && i < 10; i = i + 1) {
+            bool me = g.wbRank[i] == g.name;
+            G.TextL(x + 14, ry + 40 + i * 17, LgData.I(i + 1) + ". " + g.wbRank[i], me ? 0xFFFFE07A : LgUi.Paper, 12, me);
+            G.TextR(x + CW - 430, ry + 40 + i * 17, LgData.N(g.wbDmg[i]), me ? 0xFFFFE07A : LgUi.Dim, 12, false);
+        }
+        if (g.wbRank.Count == 0) { G.TextL(x + 14, ry + 44, Tr.T("ui.norecord", "暂无记录"), LgUi.Dim, 12, false); }
+    }
+
+    void PageCorridor() {
+        LgGame g = this.g;
+        LgUi.Header(CX + 10, CY + 8, CW - 20, Tr.F("cor.head", "无尽回廊 · 当前第 {0} 层", LgData.I(g.floor)));
+        // 塔层示意
+        for (int i = 0; i < 7; i = i + 1) {
+            int fl = g.floor + 3 - i;
+            if (fl < 1) { continue; }
+            double y = CY + 54 + i * 64; double x = CX + 30;
+            bool cur = fl == g.floor + 1; bool done = fl <= g.floor;
+            bool guard = fl % 10 == 0;
+            G.RGrad(x, y, 300, 56, 4, cur ? 0xFF6A3A1A : (done ? 0xFF1E2A1A : 0xFF1A1410), 0xFF0E0A08);
+            G.RStroke(x, y, 300, 56, 4, cur ? 0xFFFFD27A : (guard ? 0xFFC07AFF : 0xFF5A4228), cur ? 2 : 1);
+            TL(x + 14, y + 20, guard ? Tr.F("cor.floorg", "第 {0} 层 · 守关者", LgData.I(fl)) : Tr.F("ui.floor", "第 {0} 层", LgData.I(fl)), done ? LgUi.Green : (guard ? LgUi.Purple : LgUi.Paper), 15, true, 150);
+            G.TextL(x + 14, y + 40, done ? Tr.T("cor.cleared", "已通关") : Tr.F("ui.pow", "战力 {0}", LgData.N(g.CorridorFoe(fl).Power())), LgUi.Dim, 12, false);
+            if (guard && !done) { TR(x + 290, y + 30, Tr.F("cor.guardreward", "元宝 +{0} · 装备", LgData.I(20 + fl / 2)), 0xFFFFD04A, 12, true, 120); }
+        }
+        double x2 = CX + 360; double y2 = CY + 54;
+        LgUi.Inset(x2, y2, CW - 374, CH - 68);
+        LgFighter f = g.CorridorFoe(g.floor + 1);
+        LgArt.Monster(f.shape, 0xFF9A7AD8, x2 + 190, y2 + 170, 0.9, this.time, 0, 0, (g.floor + 1) % 10 == 0, 0xFF9A7AD8);
+        TC(x2 + 190, y2 + 200, f.name + " · " + Tr.F("ui.pow", "战力 {0}", LgData.N(f.Power())), LgUi.Paper, 15, true, CW - 400);
+        G.TextC(x2 + 190, y2 + 222, Tr.F("ui.mypow", "你的战力 {0}", LgData.N(g.Power())), g.Power() >= f.Power() ? LgUi.Green : LgUi.Red, 13, false);
+        if (LgUi.BtnC(x2 + 90, y2 + 246, 200, 40, Tr.F("cor.fight", "挑战第 {0} 层", LgData.I(g.floor + 1)), true, 1)) { g.FightCorridor(); this.duelShow = true; }
+        TL(x2 + 20, y2 + 310, Tr.T("cor.sweephead", "每日扫荡：按已通关层数领取"), LgUi.Gold, 14, true, CW - 414);
+        TL(x2 + 20, y2 + 334, Tr.F("cor.sweepval", "金币 +{0}  强化石 +{1}  修为 +{2}", LgData.N(g.CorridorSweepGold()), LgData.I(g.floor / 2), LgData.I(g.floor * 20)), LgUi.Paper, 13, false, CW - 414);
+        if (LgUi.Btn(x2 + 90, y2 + 356, 200, 34, g.corSwept ? Tr.T("ui.swept", "今日已扫荡") : Tr.T("ui.sweep", "扫荡"), !g.corSwept && g.floor > 0)) { g.SweepCorridor(); Sfx.Coin(); }
+        LgArt.Wrap(x2 + 20, y2 + 410, CW - 414, Tr.T("cor.note", "回廊无限延伸，每层敌人更强；每 10 层有守关者，首次击败奖励元宝与装备。"), LgUi.Dim, 12, 18);
+    }
+
+    void PageTower() {
+        LgGame g = this.g;
+        LgUi.Header(CX + 10, CY + 8, CW - 20, Tr.F("tower.head", "英灵塔 · 夺取席位获得每日俸禄（今日剩余 {0} 次）", LgData.I(5 - g.towerTries)));
+        G.TextL(CX + 20, CY + 58, g.seat > 0 ? Tr.F("tower.seat", "当前席位：第 {0} 层（每日元宝 {1}）", LgData.I(g.seat), LgData.I(g.seat * 3)) : Tr.T("tower.noseat", "当前席位：无"), LgUi.Gold, 15, true);
+        int top = Math.Max(1, g.seat - 2);
+        for (int i = 0; i < 8; i = i + 1) {
+            int f = top + 7 - i;
+            if (f > 60) { continue; }
+            double y = CY + 80 + i * 58; double x = CX + 16; double w = CW - 32;
+            bool mine = f == g.seat;
+            bool can = f > g.seat && f <= g.seat + 3;
+            G.RGrad(x, y, w, 52, 4, mine ? 0xFF3A2A10 : 0xFF1A1410, 0xFF0E0A08);
+            G.RStroke(x, y, w, 52, 4, mine ? 0xFFFFD27A : 0xFF5A4228, mine ? 2 : 1);
+            TL(x + 14, y + 26, Tr.F("ui.floor", "第 {0} 层", LgData.I(f)), LgUi.Gold, 16, true, 80);
+            int ni = g.TowerNpc(f);
+            LgArt.Portrait(mine ? g.cls : g.npcs[ni].cls, x + 100, y + 6, 36, 40, this.time);
+            G.TextL(x + 146, y + 18, mine ? Tr.F("ui.you", "{0}（你）", g.name) : LgData.AI(g.npcs[ni].Name()), mine ? 0xFFFFE07A : LgUi.Paper, 14, true);
+            G.TextL(x + 146, y + 38, LgData.T("cls", LgData.Cls, mine ? g.cls : g.npcs[ni].cls) + " · " + Tr.F("ui.pow", "战力 {0}", LgData.N(mine ? g.Power() : g.TowerPow(f))), LgUi.Dim, 12, false);
+            TL(x + 400, y + 26, Tr.F("tower.pay", "俸禄：元宝 {0} / 天", LgData.I(f * 3)), 0xFFFF8AC0, 13, false, 190);
+            if (can && LgUi.BtnC(x + w - 110, y + 12, 96, 28, Tr.T("ui.fight", "挑战"), g.towerTries < 5, 1)) { g.FightTower(f); this.duelShow = true; }
+        }
+    }
+
+    void PageArena() {
+        LgGame g = this.g;
+        LgUi.Header(CX + 10, CY + 8, CW - 20, Tr.F("arena.head", "竞技场 · 我的排名 {0} · 挑战券 {1} · 荣誉 {2}", LgData.I(g.arenaRank), LgData.I(g.arenaTickets) + "/5", LgData.N(g.honor)));
+        int[] o = g.ArenaOpp();
+        for (int i = 0; i < 5; i = i + 1) {
+            int r = o[i];
+            double x = CX + 14 + i * 146; double y = CY + 50; double w = 140; double h = 300;
+            int ni = g.ArenaNpc(r);
+            LgUi.Inset(x, y, w, h);
+            TC(x + w / 2, y + 22, Tr.F("ui.rank", "第 {0} 名", LgData.I(r)), LgUi.Gold, 16, true, w - 10);
+            LgArt.Hero(g.npcs[ni].cls, x + w / 2, y + 170, 0.95, this.time + i, 0, 0, false, false);
+            G.RRect(x + 8, y + 186, 22, 14, 3, 0xFF2A4A6A); G.TextC(x + 19, y + 193, "AI", 0xFFBFE0FF, 9, true);
+            TL(x + 34, y + 193, g.npcs[ni].Name(), LgUi.Paper, 13, true, w - 40);
+            G.TextC(x + w / 2, y + 216, LgData.T("cls", LgData.Cls, g.npcs[ni].cls), LgData.ClsColor[g.npcs[ni].cls], 12, false);
+            double p = g.ArenaPow(r);
+            G.TextC(x + w / 2, y + 236, Tr.F("ui.pow", "战力 {0}", LgData.N(p)), p <= g.Power() ? LgUi.Green : LgUi.Red, 13, true);
+            if (LgUi.BtnC(x + 14, y + 256, w - 28, 30, Tr.T("ui.fight", "挑战"), g.arenaTickets > 0, 1)) { g.FightArena(r); this.duelShow = true; }
+        }
+        double y2 = CY + 366;
+        LgUi.Inset(CX + 14, y2, CW - 28, CH - 380);
+        G.TextL(CX + 28, y2 + 20, Tr.T("arena.rules.h", "规则与奖励"), LgUi.Gold, 14, true);
+        LgArt.Wrap(CX + 28, y2 + 36, CW - 56, Tr.T("arena.rules", "击败排名更高的对手即可交换名次（胜 +30 荣誉，败 +8 荣誉）。每日结算按排名发放金币、元宝与荣誉到邮箱；荣誉可在商店兑换。前 100 名获得称号「竞技新星」，第 1 名获得「竞技之王」。对手均为 AI 角色。"), LgUi.Paper, 13, 20);
+        G.TextL(CX + 28, y2 + 130, Tr.F("arena.wins", "累计胜场 {0}", LgData.I(g.arenaWins)), LgUi.Dim, 13, false);
+    }
+
+    void PageEscort() {
+        LgGame g = this.g;
+        LgUi.Header(CX + 10, CY + 8, CW - 20, Tr.F("esc.head", "押运 · 今日押运 {0} · 劫镖 {1}", LgData.I(g.escRuns) + "/3", LgData.I(g.escRobs) + "/3"));
+        double x = CX + 14; double y = CY + 48; double w = 360;
+        LgUi.Inset(x, y, w, CH - 62);
+        G.TextL(x + 14, y + 20, Tr.T("esc.mine", "我的镖车"), LgUi.Gold, 15, true);
+        if (g.escEnd > 0) {
+            double total = 300; double left = g.escEnd - g.clock;
+            double p = 1 - left / total;
+            G.Rect(x + 20, y + 120, w - 40, 3, 0xFF5A4228);
+            double cx = x + 20 + (w - 40) * p;
+            this.Cart(cx, y + 116, g.escQ, this.time);
+            TC(x + w / 2, y + 160, Tr.F("esc.running", "押运中 · 剩余 {0}", LgData.Dur(left)), LgUi.Paper, 14, true, w - 20);
+            TC(x + w / 2, y + 182, g.escRobbed ? Tr.F("esc.expect2", "预计酬劳 {0} 金币（已被劫三成）", LgData.N(g.escReward)) : Tr.F("esc.expect", "预计酬劳 {0} 金币", LgData.N(g.escReward)), g.escRobbed ? LgUi.Red : 0xFFFFD04A, 13, false, w - 20);
+        } else {
+            for (int q = 0; q < 5; q = q + 1) {
+                double qx = x + 20 + q * 66; bool on = g.escQ == q;
+                G.RRect(qx, y + 44, 60, 74, 4, on ? 0xFF3A2A10 : 0xFF120D0A);
+                G.RStroke(qx, y + 44, 60, 74, 4, on ? 0xFFFFD27A : 0xFF4A3828, on ? 2 : 1);
+                this.Cart(qx + 30, y + 92, q, this.time);
+                TC(qx + 30, y + 108, LgData.T("cart", g.EscName, q), LgData.RarColor[q], 11, true, 58);
+            }
+            TL(x + 20, y + 140, Tr.F("esc.reward", "酬劳：{0} 金币 + 元宝 {1}", LgData.N(Math.Floor(g.EscBase() * g.EscMul[g.escQ])), LgData.I(10 + g.escQ * 15)), 0xFFFFD04A, 14, true, w - 40);
+            if (LgUi.Btn(x + 20, y + 166, 150, 32, Tr.T("esc.refresh", "刷新品质（2000 金）"), g.escQ < 4)) { g.EscRefresh(); }
+            if (LgUi.BtnC(x + 180, y + 166, 150, 32, Tr.T("esc.go", "出发（5 分钟）"), g.escRuns < 3, 1)) { g.EscStart(); }
+        }
+        LgArt.Wrap(x + 14, y + 226, w - 28, Tr.T("esc.note", "途中有几率遭遇 AI 劫镖者：若战力不敌，会被劫走三成酬劳。品质越高酬劳越多。"), LgUi.Dim, 12, 18);
+        // 劫镖
+        double x2 = CX + 384; double w2 = CW - 398;
+        LgUi.Inset(x2, y, w2, CH - 62);
+        G.TextL(x2 + 14, y + 20, Tr.T("esc.others", "路过的镖车（AI）"), LgUi.Gold, 15, true);
+        for (int i = 0; i < 5; i = i + 1) {
+            double yy = y + 40 + i * 84;
+            int ni = g.cartNpc[i];
+            G.RRect(x2 + 10, yy, w2 - 20, 76, 4, 0xFF120D0A);
+            this.Cart(x2 + 50, yy + 46, g.cartQ[i], this.time + i);
+            TL(x2 + 96, yy + 20, Tr.F("esc.cartof", "{0} 的{1}", LgData.AI(g.npcs[ni].Name()), LgData.T("cart", g.EscName, g.cartQ[i])), LgData.RarColor[g.cartQ[i]], 13, true, w2 - 200);
+            double pw = g.NpcPow(ni) * g.cartPow[i];
+            G.TextL(x2 + 96, yy + 42, Tr.F("esc.guardpow", "护卫战力 {0}", LgData.N(pw)), pw <= g.Power() ? LgUi.Green : LgUi.Red, 12, false);
+            TL(x2 + 96, yy + 60, Tr.F("esc.loot", "可劫：{0} 金币", LgData.N(Math.Floor(g.EscBase() * g.EscMul[g.cartQ[i]] * 0.3))), 0xFFFFD04A, 12, false, w2 - 200);
+            if (g.cartDone[i]) { TR(x2 + w2 - 20, yy + 38, Tr.T("esc.robbed", "已劫过"), LgUi.Dim, 13, true, 80); }
+            else if (LgUi.BtnC(x2 + w2 - 90, yy + 24, 70, 28, Tr.T("esc.rob", "劫镖"), g.escRobs < 3, 1)) { g.Rob(i); this.duelShow = true; }
+        }
+    }
+    void Cart(double cx, double by, int q, double t) {
+        int c = LgData.RarColor[q];
+        G.RRect(cx - 22, by - 24, 44, 18, 3, G.Lerp(c, 0xFF2A1A10, 0.5));
+        G.RStroke(cx - 22, by - 24, 44, 18, 3, c, 1);
+        G.Rect(cx - 16, by - 30, 32, 6, 0xFF6A4A2A);
+        double wr = Math.Sin(t * 6) * 0.5;
+        G.Circle(cx - 12, by - 4, 6, 0xFF3A2A1A); G.Ring(cx - 12, by - 4, 6, 0xFFB08A3A, 1.5);
+        G.Circle(cx + 12, by - 4, 6, 0xFF3A2A1A); G.Ring(cx + 12, by - 4, 6, 0xFFB08A3A, 1.5);
+        if (q >= 3) { G.Glow(cx, by - 20, 26, c, 80); }
+    }
+
+    void PageGuild() {
+        LgGame g = this.g;
+        if (g.guild < 0) {
+            LgUi.Header(CX + 10, CY + 8, CW - 20, Tr.T("guild.head0", "行会 · 选择加入一个 AI 行会，或自建行会"));
+            for (int i = 0; i < 6; i = i + 1) {
+                double x = CX + 14 + (i % 3) * 244; double y = CY + 50 + (i / 3) * 170; double w = 236; double h = 160;
+                LgUi.Inset(x, y, w, h);
+                TL(x + 14, y + 22, Tr.F("guild.quoted", "「{0}」", LgData.T("guild", LgData.Guild, i)), LgUi.Gold, 18, true, w - 28);
+                int n = 0; for (int k = 0; k < g.npcs.Count; k = k + 1) { if (g.npcs[k].guild == i) { n = n + 1; } }
+                G.TextL(x + 14, y + 50, Tr.F("guild.members", "成员 {0} 名（AI）", LgData.I(n)), LgUi.Paper, 13, false);
+                G.TextL(x + 14, y + 72, Tr.F("guild.totalpow", "总战力 {0}", LgData.N(g.GuildPow(i))), LgUi.Dim, 13, false);
+                if (g.cityOwner == i) { TL(x + 14, y + 94, Tr.F("guild.owner", "★ 当前{0}城主", LgData.City()), 0xFFFF7A5A, 13, true, w - 28); }
+                if (LgUi.Btn(x + 14, y + 118, w - 28, 30, Tr.T("guild.join", "申请加入"), true)) { g.JoinGuild(i); }
+            }
+            if (LgUi.BtnC(CX + CW / 2 - 110, CY + 410, 220, 38, Tr.T("guild.create", "自建行会（25 级 · 300 元宝）"), g.level >= 25 && g.ingot >= 300, 1)) { g.CreateGuild(); }
+            LgArt.Wrap(CX + 40, CY + 470, CW - 80, Tr.T("guild.createnote", "自建行会的会长可以获得「烽火城主」称号，但行会初期战力较低。加入强大的 AI 行会能更快打下城池。"), LgUi.Dim, 13, 20);
+            return;
+        }
+        LgUi.Header(CX + 10, CY + 8, CW - 20, Tr.F("guild.head", "行会「{0}」 · 贡献 {1}", g.GuildName(g.guild), LgData.N(g.contrib)));
+        double x = CX + 14; double y = CY + 48;
+        LgUi.Inset(x, y, 360, CH - 62);
+        G.TextL(x + 14, y + 20, Tr.T("guild.memhead", "行会成员（AI）"), LgUi.Gold, 15, true);
+        int row = 0;
+        G.TextL(x + 14, y + 44, Tr.F("ui.you", "{0}（你）", g.name), 0xFFFFE07A, 13, true);
+        G.TextR(x + 346, y + 44, LgData.N(g.Power()), 0xFFFFE07A, 13, false);
+        for (int i = 0; i < g.npcs.Count && row < 20; i = i + 1) {
+            if (g.npcs[i].guild != g.guild) { continue; }
+            double yy = y + 64 + row * 20;
+            G.RRect(x + 14, yy - 6, 18, 12, 3, 0xFF2A4A6A); G.TextC(x + 23, yy, "AI", 0xFFBFE0FF, 8, true);
+            G.TextL(x + 38, yy, g.npcs[i].Name() + " · " + LgData.T("cls", LgData.Cls, g.npcs[i].cls), LgUi.Paper, 12, false);
+            G.TextR(x + 346, yy, LgData.N(g.NpcPow(i)), LgUi.Dim, 12, false);
+            row = row + 1;
+        }
+        double x2 = CX + 384; double w2 = CW - 398;
+        LgUi.Inset(x2, y, w2, 150);
+        G.TextL(x2 + 14, y + 20, Tr.T("guild.donatehead", "每日捐献"), LgUi.Gold, 15, true);
+        TL(x2 + 14, y + 46, Tr.F("guild.donateval", "捐献 {0} 金币 → 贡献 +{1}", LgData.N(5000 + g.level * 300), LgData.I(200 + g.level * 5)), LgUi.Paper, 13, false, w2 - 28);
+        if (LgUi.BtnC(x2 + 14, y + 70, 140, 32, g.donated ? Tr.T("guild.donated", "今日已捐献") : Tr.T("guild.donate", "捐献"), !g.donated, 2)) { g.Donate(); }
+        if (LgUi.Btn(x2 + 170, y + 70, 140, 32, Tr.T("guild.leave", "退出行会"), true)) { g.guild = -1; g.dirty = true; }
+        G.TextL(x2 + 14, y + 126, Tr.F("guild.totalpow2", "行会总战力 {0}", LgData.N(g.GuildPow(g.guild))), LgUi.Dim, 13, false);
+        LgUi.Inset(x2, y + 160, w2, CH - 222);
+        TL(x2 + 14, y + 180, Tr.T("guild.skillhead", "行会技能（消耗贡献）"), LgUi.Gold, 15, true, w2 - 28);
+        for (int k = 0; k < 3; k = k + 1) {
+            double yy = y + 206 + k * 70;
+            G.TextL(x2 + 14, yy, LgData.T("gskill", g.GSkill, k) + "  Lv." + LgData.I(g.gskill[k]), LgUi.Paper, 15, true);
+            G.TextL(x2 + 14, yy + 22, LgData.T("gskilldesc", g.GSkillDesc, k), LgUi.Dim, 12, false);
+            if (LgUi.Btn(x2 + w2 - 150, yy - 6, 136, 30, Tr.F("ui.upcost", "升级 {0}", LgData.N(g.GSkillCost(k))), g.contrib >= g.GSkillCost(k))) { g.GSkillUp(k); Sfx.Coin(); }
+        }
+    }
+
+    void PageSiege() {
+        LgGame g = this.g;
+        LgUi.Header(CX + 10, CY + 8, CW - 20, Tr.F("siege.head", "{0}争夺战 · 每日一次", LgData.City()));
+        // 城池
+        double cx = CX + 220; double cy = CY + 260;
+        G.Glow(cx, cy - 40, 200, 0xFFFF6A2A, 50);
+        G.Rect(cx - 150, cy - 60, 300, 120, 0xFF3A2A1E);
+        for (int i = 0; i < 8; i = i + 1) { G.Rect(cx - 150 + i * 40, cy - 76, 22, 16, 0xFF3A2A1E); }
+        G.Rect(cx - 60, cy - 130, 120, 70, 0xFF4A3424);
+        LgArt.Tri(cx - 74, cy - 130, cx + 74, cy - 130, cx, cy - 190, 0xFF6A2A1A);
+        G.RRect(cx - 26, cy - 10, 52, 70, 20, 0xFF140C08);
+        G.Line(cx + 60, cy - 130, cx + 60, cy - 200, 0xFF8A6A3A, 3);
+        double wave = Math.Sin(this.time * 4) * 4;
+        LgArt.Tri(cx + 61, cy - 200, cx + 61, cy - 176, cx + 110 + wave, cy - 188, 0xFFD03A2A);
+        G.TextC(cx + 84, cy - 189, Txt.First(g.GuildName(g.cityOwner)), 0xFFFFF0C8, 11, true);
+        TC(cx, cy + 90, Tr.F("siege.owner", "城主行会：「{0}」", g.GuildName(g.cityOwner)), LgUi.Gold, 17, true, 400);
+        G.TextC(cx, cy + 114, Tr.F("siege.defpow", "守方战力 {0}", LgData.N(g.GuildPow(g.cityOwner))), LgUi.Dim, 13, false);
+        double x2 = CX + 450; double w2 = CW - 464;
+        LgUi.Inset(x2, CY + 48, w2, CH - 62);
+        LgArt.Wrap(x2 + 14, CY + 66, w2 - 28, Tr.F("siege.rules", "规则：先比拼双方行会总战力，再由你单挑守城大将。行会战力越占优，守城大将越弱。胜利后你的行会占领{0}，每日可领城池税收；若为自建行会，会长获得称号「烽火城主」。每天 AI 行会会尝试夺城。", LgData.City()), LgUi.Paper, 13, 20);
+        if (g.guild < 0) {
+            G.TextL(x2 + 14, CY + 260, Tr.T("siege.noguild", "你还没有行会"), LgUi.Red, 14, true);
+            if (LgUi.Btn(x2 + 14, CY + 284, 160, 32, Tr.T("siege.goguild", "前往行会"), true)) { this.Go(8); }
+            return;
+        }
+        TL(x2 + 14, CY + 236, Tr.F("siege.mine", "我方「{0}」战力 {1}", g.GuildName(g.guild), LgData.N(g.GuildPow(g.guild))), LgUi.Paper, 13, true, w2 - 28);
+        bool own = g.cityOwner == g.guild;
+        if (own) {
+            TL(x2 + 14, CY + 266, Tr.F("siege.holding", "你的行会正占领{0}！", LgData.City()), LgUi.Green, 15, true, w2 - 28);
+            if (LgUi.BtnC(x2 + 14, CY + 292, 200, 36, g.taxClaimed ? Tr.T("siege.taxdone", "今日税收已领") : Tr.T("siege.tax", "领取城池税收"), !g.taxClaimed, 2)) { g.ClaimTax(); Sfx.Coin(); }
+        } else {
+            if (LgUi.BtnC(x2 + 14, CY + 270, 200, 40, g.siegeDone ? Tr.T("toast.sieged", "今日已攻城") : Tr.T("siege.attack", "发起攻城"), !g.siegeDone, 1)) { g.Siege(); this.duelShow = true; }
+        }
+    }
+
+    // ---- 单挑视图（所有挑战共用） ----
+    void PageDuel() {
+        LgGame g = this.g;
+        LgDuel d = g.duel;
+        LgUi.Header(CX + 10, CY + 8, CW - 20, g.duelTitle);
+        double ax = CX + 170; double bx = CX + 560; double gy = CY + 300;
+        G.RGrad(CX + 12, CY + 44, CW - 24, 290, 4, 0xFF2A1A12, 0xFF0C0806);
+        G.Rect(CX + 12, gy, CW - 24, 2, 0x605A4228);
+        bool aHit = d.t % 1.0 < 0.15;
+        LgArt.Hero(g.cls, ax, gy, 1.1, this.time, d.ta > d.a.speed - 0.2 ? 0.2 : 0, d.tb > d.b.speed - 0.15 ? 0.1 : 0, false, false);
+        if (d.b.cls >= 0) { LgArt.Hero(d.b.cls, bx, gy, 1.1, this.time + 1, d.tb > d.b.speed - 0.2 ? 0.2 : 0, d.ta > d.a.speed - 0.15 ? 0.1 : 0, false, false); }
+        else { LgArt.Monster(d.b.shape, 0xFFB06A4A, bx, gy, 1.0, this.time, d.ta > d.a.speed - 0.15 ? 0.1 : 0, 0, true, 0xFFFF6A3A); }
+        this.DuelBar(CX + 30, CY + 56, d.a);
+        this.DuelBar(CX + CW - 330, CY + 56, d.b);
+        G.TextC(CX + CW / 2, CY + 76, d.result == 0 ? Tr.F("dur.s", "{0}秒", LgData.I((int)Math.Max(0, d.limit - d.t))) : "", LgUi.Paper, 22, true);
+        if (g.duelKind == 3) { G.TextC(CX + CW / 2, CY + 104, Tr.F("duel.totaldmg", "累计伤害 {0}", LgData.N(d.dmgA)), 0xFFFFD04A, 16, true); }
+        // 战报
+        double ly = CY + 342;
+        LgUi.Inset(CX + 12, ly, CW - 24, CH - 352 - 46);
+        double yy = CY + CH - 62;
+        for (int i = d.log.Count - 1; i >= 0 && yy > ly + 8; i = i - 1) { G.TextL(CX + 24, yy, d.log[i], d.logCol[i], 13, false); yy = yy - 18; }
+        if (d.result != 0) {
+            bool win = d.result == 1 || g.duelKind == 3;
+            Stamp(CX + CW / 2, CY + 200, 110, win ? Tr.T("ui.win", "胜利") : Tr.T("ui.lose", "失败"));
+            if (LgUi.BtnC(CX + CW / 2 - 80, CY + CH - 40, 160, 32, Tr.T("ui.back", "返回"), true, 1)) { this.duelShow = false; g.duel = null; }
+            if (!win) { TL(CX + CW / 2 + 96, CY + CH - 24, Tr.T("duel.losetip", "提示：强化装备、升级技能与内功可提高战力"), LgUi.Dim, 12, false, CW / 2 - 110); }
+        } else {
+            if (LgUi.Btn(CX + CW / 2 - 80, CY + CH - 40, 160, 32, Tr.T("duel.skip", "跳过战斗"), true)) { g.RunDuel(); }
+        }
+    }
+    void DuelBar(double x, double y, LgFighter f) {
+        G.TextL(x, y + 6, f.name, f.isPlayer ? 0xFFFFE07A : 0xFFFF9A7A, 15, true);
+        G.TextR(x + 300, y + 6, LgData.N(Math.Max(0, f.hp)) + " / " + LgData.N(f.maxHp), LgUi.Paper, 12, false);
+        LgUi.Bar(x, y + 18, 300, 12, f.hp / f.maxHp, 0xFFA02A2A, 0xFFFF6A5A);
+        G.TextL(x, y + 42, Tr.F("ui.pow", "战力 {0}", LgData.N(f.Power())), LgUi.Dim, 12, false);
+    }
+}
