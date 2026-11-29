@@ -76,15 +76,15 @@ public partial class LgApp {
             int a0 = (int)(i * 40 + this.time * 10 + spin) % 360;
             double am = (a0 + 20) * Math.PI / 180.0;
             double tx = cx + Math.Cos(am) * r * 0.66; double ty = cy + Math.Sin(am) * r * 0.66;
-            G.TextC(tx, ty - 7, pool[i], pc[i], 12, true);
+            TC(tx, ty - 7, pool[i], pc[i], 12, true, 92);
             G.TextC(tx, ty + 9, pr[i], LgUi.Dim, 10, false);
         }
         G.Circle(cx, cy, 40, 0xFF6A3A1A); G.Ring(cx, cy, 40, 0xFFFFD27A, 2);
         TC(cx, cy, Tr.T("nav2.1", "寻宝"), 0xFFFFE8B0, 18, true, 74);
         double x2 = CX + 440; double w2 = CW - 454;
         LgUi.Inset(x2, CY + 48, w2, CH - 62);
-        double try1 = LgArt.Wrap(x2 + 14, CY + 62, w2 - 28, Tr.T("tr.cost", "每次消耗 1 把寻宝钥匙；没有钥匙时消耗 60 元宝。"), LgUi.Paper, 12, 16);
-        LgArt.Wrap(x2 + 14, try1, w2 - 28, Tr.T("tr.src", "钥匙来源：挂机掉落、签到、活跃宝箱、商店。"), LgUi.Dim, 11, 15);
+        double try1 = WrapN(x2 + 14, CY + 60, w2 - 28, Tr.T("tr.cost", "每次消耗 1 把寻宝钥匙；没有钥匙时消耗 60 元宝。"), LgUi.Paper, 12, 2);
+        WrapN(x2 + 14, Math.Min(try1, CY + 98), w2 - 28, Tr.T("tr.src", "钥匙来源：挂机掉落、签到、活跃宝箱、商店。"), LgUi.Dim, 11, 1);
         if (LgUi.BtnC(x2 + 14, CY + 124, 130, 40, Tr.T("tr.one", "寻宝 1 次"), g.keys >= 1 || g.ingot >= 60, 1)) { this.lastTreasure = g.Treasure(); this.treasureT = 0; if (this.lastTreasure != null) { this.fx.Burst(cx, cy, 30, LgUi.Gold, 300, 3); Sfx.Win(); } }
         if (LgUi.BtnC(x2 + 154, CY + 124, 130, 40, Tr.T("tr.ten", "寻宝 10 次"), g.keys >= 10 || g.ingot >= 600 || g.keys + g.ingot / 60 >= 10, 1)) {
             string all = "";
@@ -113,7 +113,7 @@ public partial class LgApp {
             G.RStroke(x, yy, 94, 100, 4, today ? 0xFFFFD27A : 0xFF4A3828, today ? 2 : 1);
             TC(x + 47, yy + 16, Tr.F("daily.day", "第 {0} 天", LgData.I(d + 1)), today ? LgUi.Gold : LgUi.Paper, 13, true, 88);
             List<string> ln = rw[d].Split('\n');
-            for (int k = 0; k < ln.Count; k = k + 1) { G.TextC(x + 47, yy + 44 + k * 18, ln[k], d == 6 ? LgData.RarColor[4] : LgUi.Dim, 12, false); }
+            for (int k = 0; k < ln.Count; k = k + 1) { TC(x + 47, yy + 38 + k * 16, ln[k], d == 6 ? LgData.RarColor[4] : LgUi.Dim, 12, false, 88); }
             if (done) { TC(x + 47, yy + 84, Tr.T("ui.claimed", "已领取"), LgUi.Green, 12, true, 88); }
             else if (today && LgUi.BtnC(x + 7, yy + 72, 80, 22, Tr.T("daily.sign", "签到"), true, 1)) { g.Sign(); this.fx.Burst(x + 47, yy + 50, 24, LgUi.Gold, 220, 3); Sfx.Coin(); }
         }
@@ -161,14 +161,14 @@ public partial class LgApp {
         G.TextC(cx, cy + 26, Tr.F("rb.mul", "属性 ×{0}", LgData.Dec(g.RbMul())), LgUi.Paper, 14, false);
         double x2 = CX + 430; double w2 = CW - 444;
         LgUi.Inset(x2, CY + 48, w2, CH - 62);
-        LgArt.Wrap(x2 + 14, CY + 66, w2 - 28, Tr.F("rb.rules", "达到等级上限后可转生：等级上限 +10，基础属性额外 +35%，并开放更高级的地图（{0}需 1 转、{1} 2 转、{2} 3 转）。转生不会降低等级，装备全部保留。", LgData.T("map", LgData.Map, 7), LgData.T("map", LgData.Map, 8), LgData.T("map", LgData.Map, 9)), LgUi.Paper, 13, 20);
+        WrapN(x2 + 14, CY + 66, w2 - 28, Tr.F("rb.rules", "达到等级上限后可转生：等级上限 +10，基础属性额外 +35%，并开放更高级的地图（{0}需 1 转、{1} 2 转、{2} 3 转）。转生不会降低等级，装备全部保留。", LgData.T("map", LgData.Map, 7), LgData.T("map", LgData.Map, 8), LgData.T("map", LgData.Map, 9)), LgUi.Paper, 13, 6);
         double y = CY + 200;
         G.TextL(x2 + 14, y, Tr.F("rb.lv", "等级 {0} / 上限 {1}", LgData.I(g.level), LgData.I(g.LevelCap())), g.level >= g.LevelCap() ? LgUi.Green : LgUi.Red, 14, true);
         G.TextL(x2 + 14, y + 26, Tr.T("cur.xw", "修为") + " " + LgData.N(g.xiuwei) + " / " + LgData.N(g.RebirthXiuwei()), g.xiuwei >= g.RebirthXiuwei() ? LgUi.Green : LgUi.Red, 14, true);
         G.TextL(x2 + 14, y + 52, Tr.T("cur.gold", "金币") + " " + LgData.N(g.gold) + " / " + LgData.N(g.RebirthGold()), g.gold >= g.RebirthGold() ? LgUi.Green : LgUi.Red, 14, true);
         bool can = g.CanRebirth() && g.xiuwei >= g.RebirthXiuwei() && g.gold >= g.RebirthGold();
         if (LgUi.BtnC(x2 + 14, y + 84, 200, 42, g.rb >= 8 ? Tr.T("rb.max", "已达最高转") : LgData.T("nav2", NavTop2, 3), can, 1)) { g.Rebirth(); }
-        LgArt.Wrap(x2 + 14, y + 150, w2 - 28, Tr.T("rb.note", "修为来自挂机击杀、回廊扫荡、商店修为丹；它同时用于提升内功，注意留足转生所需。"), LgUi.Dim, 12, 18);
+        WrapN(x2 + 14, y + 150, w2 - 28, Tr.T("rb.note", "修为来自挂机击杀、回廊扫荡、商店修为丹；它同时用于提升内功，注意留足转生所需。"), LgUi.Dim, 12, 4);
     }
 
     void PageInner() {
@@ -194,7 +194,7 @@ public partial class LgApp {
         TL(x2 + 14, CY + 210, Tr.F("inner.cost", "修为 {0} / 需要 {1}", LgData.N(g.xiuwei), LgData.N(g.InnerCost())), g.xiuwei >= g.InnerCost() ? LgUi.Green : LgUi.Red, 14, true, w2 - 28);
         if (LgUi.BtnC(x2 + 14, CY + 236, 130, 38, Tr.T("inner.up", "修炼一重"), g.xiuwei >= g.InnerCost() && g.innerLv < 100, 1)) { g.InnerUp(); this.fx.Burst(cx, cy, 30, 0xFF5AC0E0, 260, 3); Sfx.Mult(); }
         if (LgUi.Btn(x2 + 154, CY + 236, 130, 38, Tr.T("inner.all", "一键修炼"), g.xiuwei >= g.InnerCost())) { int n = 0; while (g.InnerUp() && n < 100) { n = n + 1; } this.fx.Burst(cx, cy, 40, 0xFF5AC0E0, 300, 3); Sfx.Mult(); }
-        LgArt.Wrap(x2 + 14, CY + 300, w2 - 28, Tr.T("inner.note", "内功最高 100 重。每重提升生命 1.5%、防御与魔防上限，并获得伤害减免（最高 25%）。"), LgUi.Dim, 12, 18);
+        WrapN(x2 + 14, CY + 300, w2 - 28, Tr.T("inner.note", "内功最高 100 重。每重提升生命 1.5%、防御与魔防上限，并获得伤害减免（最高 25%）。"), LgUi.Dim, 12, 4);
     }
 
     void PageSkill() {
@@ -207,7 +207,7 @@ public partial class LgApp {
             LgUi.Inset(x, y, w, 116);
             LgArt.SkillIcon(sid, x + 52, y + 58, 34, this.time);
             G.TextL(x + 104, y + 24, LgData.T("skill", LgData.Skill, sid), open ? LgUi.Paper : LgUi.Dim, 18, true);
-            G.TextL(x + 104 + G.Measure(LgData.T("skill", LgData.Skill, sid), 18) + 10, y + 25, open ? "Lv." + LgData.I(g.skillLv[k]) : Tr.F("ui.unlockat", "{0} 级解锁", LgData.I(LgData.SkillUnlock[k])), open ? LgUi.Gold : LgUi.Red, 14, true);
+            G.TextL(x + 104 + G.Measure(LgData.T("skill", LgData.Skill, sid), 18) + 14, y + 25, open ? "Lv." + LgData.I(g.skillLv[k]) : Tr.F("ui.unlockat", "{0} 级解锁", LgData.I(LgData.SkillUnlock[k])), open ? LgUi.Gold : LgUi.Red, 14, true);
             int lv = Math.Max(1, g.skillLv[k]);
             TL(x + 104, y + 52, this.Fmt(LgData.T("skilldesc", LgData.SkillDesc, sid), LgData.SkillVal(sid, lv)), 0xFFD0C4B0, 13, false, w - 250);
             if (open) { TL(x + 104, y + 74, Tr.F("skill.next", "下一级：{0}", this.Fmt(LgData.T("skilldesc", LgData.SkillDesc, sid), LgData.SkillVal(sid, lv + 1))), LgUi.Green, 12, false, w - 250); }
@@ -248,11 +248,11 @@ public partial class LgApp {
         if (this.rankTab != 1) {
             int[] slots = new int[] { 0, 1, 2, 3, 4, 6, 8, 9, 10, 11 };
             TL(CX + 20, CY + 92, Tr.T("codex.tier", "品阶"), LgUi.Gold, 12, true, 70);
-            for (int t = 0; t < 10; t = t + 1) { G.TextC(CX + 110 + t * 62, CY + 92, LgData.T("tier", LgData.Tier, t), LgUi.Gold, 12, true); }
+            for (int t = 0; t < 10; t = t + 1) { TC(CX + 110 + t * 62, CY + 92, LgData.T("tier", LgData.Tier, t), LgUi.Gold, 12, true, 60); }
             for (int r = 0; r < 10; r = r + 1) {
                 int s = slots[r];
                 double y = CY + 108 + r * 44;
-                G.TextL(CX + 20, y + 20, LgData.T("slot", LgData.Slot, s).Length > 6 ? LgData.T("slot", LgData.Slot, s).Substring(3) : LgData.T("slot", LgData.Slot, s), LgUi.Paper, 13, true);
+                TL(CX + 20, y + 20, LgData.SlotShort(s), LgUi.Paper, 13, true, 64);
                 for (int t = 0; t < 10; t = t + 1) {
                     bool on = g.codex[s * 10 + t];
                     double cx = CX + 110 + t * 62; double cy = y + 20;
@@ -308,11 +308,14 @@ public partial class LgApp {
             G.RRect(x, y, w, 62, 4, on ? 0xFF3A2A10 : 0xFF120D0A);
             G.RStroke(x, y, w, 62, 4, on ? 0xFFFFD27A : (own ? 0xFF7A5A2A : 0xFF3A2C20), on ? 2 : 1);
             int tc = own ? LgData.TitleColor[i] : 0xFF5A4E44;
-            double tfs = Tr.Fit(LgData.T("title", LgData.Title, i), 150, 15, 10);
+            string bon = Tr.F("title.bonus", "主属性 +{0} 生命 +{1}", LgData.Pct(LgData.TitleAtk[i]), LgData.Pct(LgData.TitleHp[i]));
+            double bfs = Tr.Fit(bon, 170, 12, 9);
+            double bw = G.Measure(bon, bfs);
+            double tfs = Tr.Fit(LgData.T("title", LgData.Title, i), w - bw - 70, 15, 10);
             G.RRect(x + 12, y + 10, G.Measure(LgData.T("title", LgData.Title, i), tfs) + 20, 24, 4, G.A(tc, 0.18));
             G.TextL(x + 22, y + 22, LgData.T("title", LgData.Title, i), tc, tfs, true);
             TL(x + 12, y + 48, LgData.T("titlecond", LgData.TitleCond, i), LgUi.Dim, 12, false, w - 110);
-            TR(x + w - 104, y + 22, Tr.F("title.bonus", "主属性 +{0} 生命 +{1}", LgData.Pct(LgData.TitleAtk[i]), LgData.Pct(LgData.TitleHp[i])), own ? LgUi.Green : 0xFF5A4E44, 12, false, 150);
+            G.TextR(x + w - 14, y + 20, bon, own ? LgUi.Green : 0xFF5A4E44, bfs, false);
             if (own && !on && LgUi.Btn(x + w - 90, y + 32, 76, 24, Tr.T("title.wear", "佩戴"), true)) { g.title = i; g.dirty = true; Sfx.Stamp(); }
             if (on) { G.TextR(x + w - 14, y + 44, Tr.T("title.wearing", "佩戴中"), LgUi.Gold, 12, true); }
         }

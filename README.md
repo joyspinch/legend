@@ -92,3 +92,30 @@ python3 ../tools/mac/zpx2png.py shots/*.zpx
 - 只有总音量和音效音量两项（kit 的音乐音量不能单独调），音乐是 kit 的通用配乐。
 - 「交易市场、师徒、发红包」这类依赖真人玩家的系统没有做。
 - 三职业还没有细调：术士前期战力偏低，靠清怪速度补偿。
+
+## 语言（v4）
+
+16 种语言：简体中文（源语言）、繁體中文、English、日本語、한국어、Русский、Español、Português (BR)、Deutsch、Français、Italiano、Polski、Türkçe、Tiếng Việt、ไทย、Bahasa Indonesia。
+
+- **首次启动**会出现语言选择页，默认选中系统语言。之后在「设置」里也能切换，立即生效；封面右上角也有入口。
+- **全屏**：设置页的按钮或 F11。
+- **覆盖范围**：所有面向玩家的文字都经 `Tr.T`/`Tr.F` 翻译，共 827 个键。
+  - 数据表全部包括在内：地图、怪物、装备材质与部位、技能、宝石、称号、成就、行会、AI 名字音节、AI 聊天、播报、邮件、引导任务。
+  - 数据表数组由 `tools/tr_tables.py` 生成 `client/src/LgTrData.zan`，按 `前缀.下标` 登记，供 `lang.py extract` 扫描。
+  - 邮件按「类型 + 参数」存档，显示时按当前语言渲染。AI 角色名按音节下标保存，切换语言后名字跟着变。
+- **排版**：
+  - 按钮、页签和标签用 `Tr.Fit` 自动缩字号。段落用 `WrapN`，在限定行数内自动缩字号。
+  - 拉丁、西里尔等文字按词断行，中日韩泰按字断行。
+  - 数字缩写：中日韩用万/亿（萬/億、만/억），其他语言用 K/M/B。
+- **译名表**：`lang/GLOSSARY.md` 以及 `lang/glossary/<code>.md`。
+
+检查：
+
+```bash
+python3 ../tools/lang.py check client/src                               # 15 种语言 827/827，missing 0，placeholder 0
+python3 ../common/platform/tools/loc.py check lang --base zh-Hans --langs all   # 错误 0，无残留汉字
+LG_HEADLESS=1 KIT_OFFSCREEN=1 KIT_LANG=de LG_TOUR=/tmp/de ./build/mac/legend      # 某语言完整巡演（38 张），缺键会打印 [lang] missing
+```
+
+已验证：en、ja、ru、de、th 各跑一遍完整巡演，每种 38 张截图逐张看过，`[lang] missing` 为 0。样张在 `shots/i18n/`（本地生成，不入库）。
+

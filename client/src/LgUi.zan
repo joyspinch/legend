@@ -33,7 +33,7 @@ public class LgUi {
     public static void Header(double x, double y, double w, string s) {
         G.RGrad(x, y, w, 30, 4, 0xFF3A2814, 0xFF1E140C);
         G.RStroke(x, y, w, 30, 4, 0xFF7A5A2A, 1);
-        G.TextC(x + w / 2, y + 15, s, Gold, Tr.Fit(s, w - 16, 17, 10), true);
+        G.TextC(x + w / 2, y + 15, s, Gold, Tr.Fit(s, (w - 16) * 0.92, 17, 8), true);
     }
     // 暗金按钮
     public static bool Btn(double x, double y, double w, double h, string label, bool enabled) { return LgUi.BtnC(x, y, w, h, label, enabled, 0); }
@@ -49,7 +49,7 @@ public class LgUi {
         G.RStroke(x, py, w, h, 4, enabled ? (hov ? 0xFFFFD27A : 0xFF9A7434) : 0xFF4A4440, hov ? 1.5 : 1);
         G.Rect(x + 3, py + 2, w - 6, 1, 0x30FFFFFF);
         double fs = h >= 30 ? 15 : (h >= 24 ? 13 : 12);
-        fs = Tr.Fit(label, w - 8, fs, 8);
+        fs = Tr.Fit(label, (w - 8) * 0.92, fs, 8);
         G.TextC(x + w / 2, py + h / 2, label, enabled ? (hov ? 0xFFFFF4D0 : 0xFFF0DCA8) : 0xFF8A8078, fs, true);
         if (hov && Ui.clicked) { Ui.clicked = false; Sfx.Button(); return true; }
         return false;
@@ -59,7 +59,7 @@ public class LgUi {
         bool hov = Ui.Hit(x, y, w, h);
         G.RRect(x, y, w, h, 3, on ? 0xFF6A4420 : (hov ? 0xFF2E2016 : 0xFF1A120C));
         G.RStroke(x, y, w, h, 3, on ? 0xFFFFD27A : 0xFF5A4228, 1);
-        G.TextC(x + w / 2, y + h / 2, label, on ? 0xFFFFF0C8 : Dim, Tr.Fit(label, w - 8, 13, 8), true);
+        G.TextC(x + w / 2, y + h / 2, label, on ? 0xFFFFF0C8 : Dim, Tr.Fit(label, (w - 8) * 0.92, 13, 8), true);
         if (hov && Ui.clicked) { Ui.clicked = false; Sfx.Tick(); return true; }
         return false;
     }

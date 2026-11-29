@@ -227,7 +227,7 @@ public partial class LgApp : IGuiHostLoop {
             this.DrawBig();
             if (this.tipItem != null) { this.ItemTip(this.tipItem, this.tipX, this.tipY, this.tipCompare); }
             if (modal) { Ui.clicked = click0; this.Offline(); }
-            Ui.Toast(CX + CW / 2, CY + CH - 50, this.toast, this.toastT);
+            this.DrawToast();
         }
         this.fx.Draw();
         Ui.DrawTip();
@@ -235,9 +235,9 @@ public partial class LgApp : IGuiHostLoop {
     }
 
     // 带自适应字号的文字（外文更长）
-    public static void TL(double x, double y, string s, int c, double size, bool b, double maxW) { G.TextL(x, y, s, c, Tr.Fit(s, maxW, size, Math.Max(8, size * 0.6)), b); }
-    public static void TC(double x, double y, string s, int c, double size, bool b, double maxW) { G.TextC(x, y, s, c, Tr.Fit(s, maxW, size, Math.Max(8, size * 0.6)), b); }
-    public static void TR(double x, double y, string s, int c, double size, bool b, double maxW) { G.TextR(x, y, s, c, Tr.Fit(s, maxW, size, Math.Max(8, size * 0.6)), b); }
+    public static void TL(double x, double y, string s, int c, double size, bool b, double maxW) { G.TextL(x, y, s, c, Tr.Fit(s, b ? maxW * 0.93 : maxW, size, Math.Max(8, size * 0.6)), b); }
+    public static void TC(double x, double y, string s, int c, double size, bool b, double maxW) { G.TextC(x, y, s, c, Tr.Fit(s, b ? maxW * 0.93 : maxW, size, Math.Max(8, size * 0.6)), b); }
+    public static void TR(double x, double y, string s, int c, double size, bool b, double maxW) { G.TextR(x, y, s, c, Tr.Fit(s, b ? maxW * 0.93 : maxW, size, Math.Max(8, size * 0.6)), b); }
     // 胜负印章：中文两字用传统方印，其他语言用横向印章
     public static void Stamp(double cx, double cy, double size, string text) {
         if (Txt.Count(text) == 2 && LgData.Cjk()) { Ui.Seal(cx, cy, size, 1, text); return; }
@@ -246,6 +246,37 @@ public partial class LgApp : IGuiHostLoop {
         G.RRect(cx - w / 2, cy - h / 2, w, h, 8, 0xFFD3261E);
         G.RStroke(cx - w / 2 + 5, cy - h / 2 + 5, w - 10, h - 10, 6, 0xFFFFE9D6, 2);
         G.TextC(cx, cy, text, 0xFFFFEFE0, fs, true);
+    }
+    // 段落：自动缩字号直到不超过 maxLines 行，返回下一行 y
+    public static double WrapN(double x, double y, double w, string s, int col, double size, int maxLines) {
+        double sz = size;
+        while (sz > 9 && Tr.Wrap(s, w, sz).Count > maxLines) { sz = sz - 0.5; }
+        return LgArt.Wrap(x, y, w, s, col, sz, Math.Floor(sz * 1.38));
+    }
+    // 提示条：最宽 700，自动缩字号
+    void DrawToast() {
+        if (this.toast == null || this.toastT <= 0) { return; }
+        double a = Math.Min(1, this.toastT * 2);
+        double fs = Tr.Fit(this.toast, 680, 17, 11);
+        double w = G.Measure(this.toast, fs) + 40;
+        double cx = CX + CW / 2; double y = CY + CH - 50;
+        G.RRect(cx - w / 2, y, w, 34, 17, G.A(0xF01A0B0C, a));
+        G.RStroke(cx - w / 2, y, w, 34, 17, G.A(0xFFE2B85C, a), 1.2);
+        G.TextC(cx, y + 17, this.toast, G.A(0xFFFFF1CF, a), fs, true);
+    }
+    // 一排复选框：按实际文字宽度依次排列，返回被点中的序号（-1 无）
+    public static int CheckRow(double x, double y, double maxW, string[] opts, int on) {
+        double gap = 18;
+        double total = 0;
+        for (int i = 0; i < opts.Length; i = i + 1) { total = total + 22 + G.Measure(opts[i], 13) + gap; }
+        double k = total > maxW ? maxW / total : 1.0;
+        int hit = -1;
+        double xx = x;
+        for (int i = 0; i < opts.Length; i = i + 1) {
+            if (LgUi.Check(xx, y, opts[i], i == on)) { hit = i; }
+            xx = xx + (22 + G.Measure(opts[i], 13) + gap) * k;
+        }
+        return hit;
     }
     string SaveName() {
         int a = this.store.GetInt("nA", -1);
@@ -313,12 +344,13 @@ public partial class LgApp : IGuiHostLoop {
             LgUi.Frame(x, y, w, h);
             if (on) { G.RStroke(x - 2, y - 2, w + 4, h + 4, 8, LgData.ClsColor[c], 2.5); G.Glow(x + w / 2, y + 160, 140, LgData.ClsColor[c], 70); }
             LgArt.Hero(c, x + w / 2, y + 250, 1.6, this.time + c, 0, 0, false, on);
-            G.TextC(x + w / 2, y + 286, LgData.T("cls", LgData.Cls, c) + " · " + LgData.T("clsstat", LgData.ClsStat, c), LgData.ClsColor[c], 24, true);
-            LgArt.Wrap(x + 22, y + 314, w - 44, LgData.T("clsdesc", LgData.ClsDesc, c), LgUi.Paper, 14, 21);
+            TC(x + w / 2, y + 286, LgData.T("cls", LgData.Cls, c) + " · " + LgData.T("clsstat", LgData.ClsStat, c), LgData.ClsColor[c], 24, true, w - 24);
+            double dy = WrapN(x + 22, y + 306, w - 44, LgData.T("clsdesc", LgData.ClsDesc, c), LgUi.Paper, 14, 4);
             string[] sk = new string[4];
             string s = Tr.T("create.skills", "技能：");
-            for (int k = 0; k < 4; k = k + 1) { s = s + LgData.T("skill", LgData.Skill, c * 4 + k) + (k < 3 ? "、" : ""); }
-            LgArt.Wrap(x + 22, y + 384, w - 44, s, LgUi.Dim, 13, 19);
+            string sep = LgData.Cjk() ? "、" : ", ";
+            for (int k = 0; k < 4; k = k + 1) { s = s + LgData.T("skill", LgData.Skill, c * 4 + k) + (k < 3 ? sep : ""); }
+            WrapN(x + 22, Math.Max(y + 392, dy + 8), w - 44, s, LgUi.Dim, 13, 2);
             if (Ui.Click(x, y, w, h)) { this.newCls = c; Sfx.Tick(); }
         }
         G.TextC(640, 604, Tr.F("create.name", "角色名：{0}", this.GenName()), LgUi.Paper, 18, true);
@@ -385,7 +417,7 @@ public partial class LgApp : IGuiHostLoop {
         string st = this.g.InDuel() ? Tr.T("st.duel", "战斗中") : (this.g.deadT > 0 ? Tr.T("st.dead", "复活中") : (this.g.hunting ? Tr.F("st.hunt", "挂机中 · {0}", LgData.T("map", LgData.Map, this.g.map)) : Tr.T("st.idle", "空闲")));
         G.Circle(LX + 14, sy + 15, 4 + Math.Sin(this.time * 5), this.g.hunting ? LgUi.Green : LgUi.Dim);
         string stx = Tr.F("st.label", "状态：{0}", st);
-        G.TextL(LX + 24, sy + 15, stx, this.g.hunting ? LgUi.Green : LgUi.Dim, Tr.Fit(stx, 205, 13, 9), true);
+        TL(LX + 24, sy + 15, stx, this.g.hunting ? LgUi.Green : LgUi.Dim, 13, true, 204);
     }
 
     void LeftPanel() {
@@ -424,8 +456,9 @@ public partial class LgApp : IGuiHostLoop {
         int[] cc = new int[] { 0xFFFFD04A, 0xFFFF8AC0, 0xFF9ACBFF, 0xFF8AE0C0 };
         for (int i = 0; i < 4; i = i + 1) {
             double xx = x + 10 + (i % 2) * 112; double yy = cy + (i / 2) * 20;
-            G.TextL(xx, yy, ck[i], LgUi.Dim, 12, false);
-            G.TextL(xx + 42, yy, cv[i], cc[i], 13, true);
+            double vw = G.Measure(cv[i], 13);
+            TL(xx, yy, ck[i], LgUi.Dim, 12, false, 104 - vw - 6);
+            G.TextR(xx + 104, yy, cv[i], cc[i], 13, true);
         }
         if (LgUi.BtnC(x + 10, cy + 36, 104, 26, LgData.T("nav2", NavTop2, 2), true, 1)) { this.Go(12); }
         if (LgUi.Btn(x + 122, cy + 36, 104, 26, g.CanRebirth() ? Tr.T("lp.canrb", "可转生！") : LgData.T("nav2", NavTop2, 3), true)) { this.Go(13); }
@@ -436,7 +469,7 @@ public partial class LgApp : IGuiHostLoop {
             G.RRect(x + 6, iy, w - 12, 62, 4, 0xE0301E0E);
             G.RStroke(x + 6, iy, w - 12, 62, 4, G.A(LgUi.Gold, 0.5 + 0.5 * qa), 1.5);
             G.TextL(x + 14, iy + 12, Tr.F("guide.head", "新手引导 {0}", LgData.I(g.quest + 1) + "/" + LgData.I(QT.Length)), LgUi.Gold, 12, true);
-            LgArt.Wrap(x + 14, iy + 20, w - 84, LgData.T("guide", QT, g.quest), 0xFFFFE8B0, 12, 16);
+            WrapN(x + 14, iy + 20, w - 84, LgData.T("guide", QT, g.quest), 0xFFFFE8B0, 12, 2);
             if (LgUi.BtnC(x + w - 64, iy + 8, 52, 22, Tr.T("ui.go", "前往"), true, 1)) { this.Go(QPage[g.quest]); }
             iy = iy + 68;
         }
@@ -476,7 +509,7 @@ public partial class LgApp : IGuiHostLoop {
         // 先测高度：简单按最新在下——取最近 N 条按时间正序画
         int take = 0; double hsum = 0;
         for (int j = 0; j < idx.Count; j = j + 1) {
-            double lines = Math.Ceiling(G.Measure(g.chat[idx[j]], 12) / (w - 24)) ;
+            double lines = Tr.Wrap(g.chat[idx[j]], g.chatKind[idx[j]] == 1 ? w - 42 : w - 22, 12).Count;
             if (lines < 1) { lines = 1; }
             if (hsum + lines * 17 + 4 > bot - top) { break; }
             hsum = hsum + lines * 17 + 4; take = j + 1;

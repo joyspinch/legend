@@ -20,7 +20,7 @@ public partial class LgApp {
         int m = g.map;
         double fx = CX + 8; double fy = CY + 36; double fw = 474; double fh = 324;
         G.TextL(CX + 14, CY + 18, LgData.T("map", LgData.Map, m), LgUi.Gold, 18, true);
-        TL(CX + 14 + G.Measure(LgData.T("map", LgData.Map, m), 18) + 12, CY + 19, Tr.F("hunt.monlv", "怪物 {0} 级", LgData.I(LgData.MonLv(m, 0)) + "-" + LgData.I(LgData.MonLv(m, 2))), LgUi.Dim, 13, false, 340 - G.Measure(LgData.T("map", LgData.Map, m), 18));
+        TL(CX + 14 + G.Measure(LgData.T("map", LgData.Map, m), 18) * 1.08 + 12, CY + 19, Tr.F("hunt.monlv", "怪物 {0} 级", LgData.I(LgData.MonLv(m, 0)) + "-" + LgData.I(LgData.MonLv(m, 2))), LgUi.Dim, 13, false, 330 - G.Measure(LgData.T("map", LgData.Map, m), 18) * 1.08);
         if (LgUi.Btn(CX + 370, CY + 6, 50, 24, Tr.T("hunt.prev", "上图"), m > 0 && g.MapOpen(m - 1))) { g.GoMap(m - 1); }
         if (LgUi.Btn(CX + 426, CY + 6, 50, 24, Tr.T("hunt.next", "下图"), m < 9 && g.MapOpen(m + 1))) { g.GoMap(m + 1); }
         // 场地
@@ -93,7 +93,7 @@ public partial class LgApp {
         TL(bx + 14, sy + 110, Tr.F("hunt.mypow", "我方战力 {0}（{1}）", LgData.N(g.Power()), adv), ratio >= 1 ? LgUi.Green : LgUi.Red, 13, true, bw - 28);
         if (LgUi.BtnC(bx + 14, sy + 134, bw - 28, 34, Tr.F("hunt.fight", "挑战首领（剩余 {0} 次）", LgData.I(g.bossTries)), g.bossTries > 0, 1)) { g.FightMapBoss(m); this.duelShow = true; }
         if (LgUi.Btn(bx + 14, sy + 176, bw - 28, 30, Tr.T("ui.sweep", "扫荡"), g.mbFirst[m] && g.bossTries > 0)) { if (g.SweepMapBoss(m)) { this.fx.Burst(bx + bw / 2, CY + 180, 30, LgUi.Gold, 260, 3); Sfx.Coin(); } }
-        LgArt.Wrap(bx + 14, sy + 220, bw - 28, Tr.T("hunt.bossnote", "首领挑战次数每日 5 次，全部地图共享。首杀后可一键扫荡。"), LgUi.Dim, 12, 17);
+        WrapN(bx + 14, sy + 220, bw - 28, Tr.T("hunt.bossnote", "首领挑战次数每日 5 次，全部地图共享。首杀后可一键扫荡。"), LgUi.Dim, 12, 4);
     }
 
     void PageMaps() {
@@ -111,7 +111,7 @@ public partial class LgApp {
             TL(x + 100, y + 20, LgData.T("map", LgData.Map, m), open ? LgUi.Paper : LgUi.Dim, 17, true, 130);
             string req = LgGame.ReqText(LgData.MapRb[m], LgData.MapLv[m]);
             TR(x + w - 12, y + 20, open ? Tr.F("hunt.monlv", "怪物 {0} 级", LgData.I(LgData.MonLv(m, 0)) + "-" + LgData.I(LgData.MonLv(m, 3))) : Tr.F("toast.needlv", "需要 {0}", req), open ? LgUi.Dim : LgUi.Red, 12, false, 120);
-            LgArt.Wrap(x + 100, y + 34, w - 112, LgData.T("mapdesc", LgData.MapDesc, m), 0xFFB8AC98, 12, 17);
+            WrapN(x + 100, y + 34, w - 112, LgData.T("mapdesc", LgData.MapDesc, m), 0xFFB8AC98, 12, 2);
             TL(x + 100, y + 78, Tr.F("maps.boss", "首领：{0}", LgData.MonBase(m * 4 + 3)), 0xFFFF9A7A, 12, false, 180);
             if (on) { G.TextR(x + w - 12, y + 78, Tr.T("maps.here", "挂机中"), LgUi.Green, 12, true); }
             if (hov && Ui.Click(x, y, w, h)) { g.GoMap(m); this.Go(0); Sfx.Stamp(); }
@@ -150,7 +150,7 @@ public partial class LgApp {
         double x = CX + 400; double y = CY + 54;
         LgUi.Inset(x, y, CW - 414, 290);
         G.TextL(x + 14, y + 20, Tr.T("ui.rules", "规则"), LgUi.Gold, 15, true);
-        LgArt.Wrap(x + 14, y + 36, CW - 442, Tr.T("wb.rules", "每 2 小时降临一次，持续 30 分钟。每次降临可挑战 1 次，45 秒内比拼伤害，按伤害排名通过邮件发放奖励（前 3 名额外获得史诗以上装备）。其余参与者为 AI 模拟。"), LgUi.Paper, 13, 20);
+        WrapN(x + 14, y + 36, CW - 442, Tr.T("wb.rules", "每 2 小时降临一次，持续 30 分钟。每次降临可挑战 1 次，45 秒内比拼伤害，按伤害排名通过邮件发放奖励（前 3 名额外获得史诗以上装备）。其余参与者为 AI 模拟。"), LgUi.Paper, 13, 5);
         TL(x + 14, y + 150, Tr.F("wb.stats", "首领等级 {0}  生命 {1}", LgData.I(b.lv), LgData.N(b.maxHp)), LgUi.Dim, 13, false, CW - 442);
         G.TextL(x + 14, y + 172, Tr.F("ui.mypow", "你的战力 {0}", LgData.N(g.Power())), LgUi.Dim, 13, false);
         if (LgUi.BtnC(x + 14, y + 200, 200, 40, open ? (g.wbDone >= g.wbSpawn ? Tr.T("wb.done", "本轮已挑战") : Tr.T("wb.fight", "挑战巨兽")) : Tr.T("wb.closed", "尚未降临"), open && g.wbDone < g.wbSpawn, 1)) { g.FightWorldBoss(); this.duelShow = true; }
@@ -192,7 +192,7 @@ public partial class LgApp {
         TL(x2 + 20, y2 + 310, Tr.T("cor.sweephead", "每日扫荡：按已通关层数领取"), LgUi.Gold, 14, true, CW - 414);
         TL(x2 + 20, y2 + 334, Tr.F("cor.sweepval", "金币 +{0}  强化石 +{1}  修为 +{2}", LgData.N(g.CorridorSweepGold()), LgData.I(g.floor / 2), LgData.I(g.floor * 20)), LgUi.Paper, 13, false, CW - 414);
         if (LgUi.Btn(x2 + 90, y2 + 356, 200, 34, g.corSwept ? Tr.T("ui.swept", "今日已扫荡") : Tr.T("ui.sweep", "扫荡"), !g.corSwept && g.floor > 0)) { g.SweepCorridor(); Sfx.Coin(); }
-        LgArt.Wrap(x2 + 20, y2 + 410, CW - 414, Tr.T("cor.note", "回廊无限延伸，每层敌人更强；每 10 层有守关者，首次击败奖励元宝与装备。"), LgUi.Dim, 12, 18);
+        WrapN(x2 + 20, y2 + 410, CW - 414, Tr.T("cor.note", "回廊无限延伸，每层敌人更强；每 10 层有守关者，首次击败奖励元宝与装备。"), LgUi.Dim, 12, 3);
     }
 
     void PageTower() {
@@ -239,7 +239,7 @@ public partial class LgApp {
         double y2 = CY + 366;
         LgUi.Inset(CX + 14, y2, CW - 28, CH - 380);
         G.TextL(CX + 28, y2 + 20, Tr.T("arena.rules.h", "规则与奖励"), LgUi.Gold, 14, true);
-        LgArt.Wrap(CX + 28, y2 + 36, CW - 56, Tr.T("arena.rules", "击败排名更高的对手即可交换名次（胜 +30 荣誉，败 +8 荣誉）。每日结算按排名发放金币、元宝与荣誉到邮箱；荣誉可在商店兑换。前 100 名获得称号「竞技新星」，第 1 名获得「竞技之王」。对手均为 AI 角色。"), LgUi.Paper, 13, 20);
+        WrapN(CX + 28, y2 + 36, CW - 56, Tr.T("arena.rules", "击败排名更高的对手即可交换名次（胜 +30 荣誉，败 +8 荣誉）。每日结算按排名发放金币、元宝与荣誉到邮箱；荣誉可在商店兑换。前 100 名获得称号「竞技新星」，第 1 名获得「竞技之王」。对手均为 AI 角色。"), LgUi.Paper, 13, 4);
         G.TextL(CX + 28, y2 + 130, Tr.F("arena.wins", "累计胜场 {0}", LgData.I(g.arenaWins)), LgUi.Dim, 13, false);
     }
 
@@ -269,7 +269,7 @@ public partial class LgApp {
             if (LgUi.Btn(x + 20, y + 166, 150, 32, Tr.T("esc.refresh", "刷新品质（2000 金）"), g.escQ < 4)) { g.EscRefresh(); }
             if (LgUi.BtnC(x + 180, y + 166, 150, 32, Tr.T("esc.go", "出发（5 分钟）"), g.escRuns < 3, 1)) { g.EscStart(); }
         }
-        LgArt.Wrap(x + 14, y + 226, w - 28, Tr.T("esc.note", "途中有几率遭遇 AI 劫镖者：若战力不敌，会被劫走三成酬劳。品质越高酬劳越多。"), LgUi.Dim, 12, 18);
+        WrapN(x + 14, y + 226, w - 28, Tr.T("esc.note", "途中有几率遭遇 AI 劫镖者：若战力不敌，会被劫走三成酬劳。品质越高酬劳越多。"), LgUi.Dim, 12, 4);
         // 劫镖
         double x2 = CX + 384; double w2 = CW - 398;
         LgUi.Inset(x2, y, w2, CH - 62);
@@ -313,7 +313,7 @@ public partial class LgApp {
                 if (LgUi.Btn(x + 14, y + 118, w - 28, 30, Tr.T("guild.join", "申请加入"), true)) { g.JoinGuild(i); }
             }
             if (LgUi.BtnC(CX + CW / 2 - 110, CY + 410, 220, 38, Tr.T("guild.create", "自建行会（25 级 · 300 元宝）"), g.level >= 25 && g.ingot >= 300, 1)) { g.CreateGuild(); }
-            LgArt.Wrap(CX + 40, CY + 470, CW - 80, Tr.T("guild.createnote", "自建行会的会长可以获得「烽火城主」称号，但行会初期战力较低。加入强大的 AI 行会能更快打下城池。"), LgUi.Dim, 13, 20);
+            WrapN(CX + 40, CY + 470, CW - 80, Tr.T("guild.createnote", "自建行会的会长可以获得「烽火城主」称号，但行会初期战力较低。加入强大的 AI 行会能更快打下城池。"), LgUi.Dim, 13, 3);
             return;
         }
         LgUi.Header(CX + 10, CY + 8, CW - 20, Tr.F("guild.head", "行会「{0}」 · 贡献 {1}", g.GuildName(g.guild), LgData.N(g.contrib)));
@@ -367,7 +367,7 @@ public partial class LgApp {
         G.TextC(cx, cy + 114, Tr.F("siege.defpow", "守方战力 {0}", LgData.N(g.GuildPow(g.cityOwner))), LgUi.Dim, 13, false);
         double x2 = CX + 450; double w2 = CW - 464;
         LgUi.Inset(x2, CY + 48, w2, CH - 62);
-        LgArt.Wrap(x2 + 14, CY + 66, w2 - 28, Tr.F("siege.rules", "规则：先比拼双方行会总战力，再由你单挑守城大将。行会战力越占优，守城大将越弱。胜利后你的行会占领{0}，每日可领城池税收；若为自建行会，会长获得称号「烽火城主」。每天 AI 行会会尝试夺城。", LgData.City()), LgUi.Paper, 13, 20);
+        WrapN(x2 + 14, CY + 66, w2 - 28, Tr.F("siege.rules", "规则：先比拼双方行会总战力，再由你单挑守城大将。行会战力越占优，守城大将越弱。胜利后你的行会占领{0}，每日可领城池税收；若为自建行会，会长获得称号「烽火城主」。每天 AI 行会会尝试夺城。", LgData.City()), LgUi.Paper, 13, 8);
         if (g.guild < 0) {
             G.TextL(x2 + 14, CY + 260, Tr.T("siege.noguild", "你还没有行会"), LgUi.Red, 14, true);
             if (LgUi.Btn(x2 + 14, CY + 284, 160, 32, Tr.T("siege.goguild", "前往行会"), true)) { this.Go(8); }
