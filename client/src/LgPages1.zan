@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Gui;
+using Zan.Gui;
 using Kit;
 
 // 战斗类页面：挂机、地图、首领巢穴、世界首领、回廊、英灵塔、竞技、押运、行会、攻城、单挑视图。

@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Gui;
+using Zan.Gui;
 using Kit;
 
 // 成长类页面：排行、寻宝、福利、转生、内功、技能、宝石、图鉴、成就、称号。

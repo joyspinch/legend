@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using Gui;
-using Game.Foundation.Gui;
+using Zan.Gui;
+using Zan.Game.Foundation.Gui;
 using Kit;
 
 // 赤焰远征 v3 主壳：顶部两排功能、左侧角色、中部页面、右侧播报与聊天、底部系统栏。
