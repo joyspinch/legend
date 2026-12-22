@@ -41,9 +41,21 @@ public partial class LgApp : IGuiHostLoop {
     public const int PBag = 20; public const int PWh = 21; public const int PForge = 22; public const int PRecycle = 23; public const int PShop = 24;
     public const int PMail = 25; public const int PStats = 26; public const int PHelp = 27; public const int PSet = 28;
 
-    public void Start(GuiHost h) { this.StartCore(); KitWin.Init(h, AppId); if (this.simReq) { h.RequestStop(); } }
+    public void Start(GuiHost h) {
+        bool ready = false;
+        this.StartCore();
+        try {
+            KitWin.Init(h, AppId);
+            if (this.simReq) { h.RequestStop(); }
+            ready = true;
+        } finally {
+            if (!ready) { Snap.Close(); Sfx.Shutdown(); }
+        }
+    }
     bool simReq; bool tourDone;
     void StartCore() {
+        bool ready = false;
+        try {
         Boot.Init(AppId);
         LangData.Register();
         Tr.Init(AppId);
@@ -60,6 +72,10 @@ public partial class LgApp : IGuiHostLoop {
             string c = Environment.GetEnvironmentVariable("LG_SIM_CLS");
             LgSim.Run(Convert.ToDouble(sim), c == null || c == "" ? 0 : Convert.ToInt32(c));
             this.simReq = true;
+        }
+        ready = true;
+        } finally {
+            if (!ready) { Snap.Close(); Sfx.Shutdown(); }
         }
     }
     string GenName() { return LgData.PName(this.nameSeed % 20, (this.nameSeed / 20) % 20, -1); }
@@ -592,13 +608,24 @@ public partial class LgApp : IGuiHostLoop {
         G.TextL(20, 708, Tr.T("boss.ready", "就绪"), 0xFF555555, 12, false);
     }
 
-    public void Stop(GuiHost h) { this.Save(); }
+    public void Stop(GuiHost h) {
+        try {
+            this.Save();
+        } finally {
+            Snap.Close();
+            Sfx.Shutdown();
+        }
+    }
     // 无窗口驱动（屏幕锁定时巡演/自测用）：直接推进逻辑，截图走离屏画布
     public void Headless() {
-        this.StartCore();
-        if (this.simReq) { return; }
-        int n = 0;
-        while (!this.tourDone && n < 20000) { this.Advance(1.0 / 30.0); this.Tour(null, 1.0 / 30.0); n = n + 1; }
+        try {
+            this.StartCore();
+            if (this.simReq) { return; }
+            int n = 0;
+            while (!this.tourDone && n < 20000) { this.Advance(1.0 / 30.0); this.Tour(null, 1.0 / 30.0); n = n + 1; }
+        } finally {
+            this.Stop(null);
+        }
     }
 
     // ---------------- 巡演截图（LG_TOUR=目录） ----------------
