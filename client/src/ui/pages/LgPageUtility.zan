@@ -7,7 +7,7 @@ public partial class LgApp {
     void PageRecycle() {
         LgGame g = this.g;
         LgUi.Header(CX + 10, CY + 8, CW - 166, Tr.T("rec.head5", "多维回收（一物五吃）· 自由切换产出方向"));
-        int[] cnt = new int[6]; double[] v1 = new double[6]; double[] v2 = new double[6];
+        int[] cnt = new int[6]; double[] v1 = new double[6]; double[] v2 = new double[6]; int[] vGem = new int[6];
         int totalCnt = 0;
         for (int i = 0; i < g.bag.Count; i = i + 1) {
             LgItem it = g.bag[i];
@@ -18,6 +18,7 @@ public partial class LgApp {
             else if (g.recycleMode == 3) { v1[it.rar] = v1[it.rar] + it.RecycleHonor(); }
             else if (g.recycleMode == 4) { v1[it.rar] = v1[it.rar] + it.RecycleIron(); v2[it.rar] = v2[it.rar] + 1 + it.rar; }
             else { v1[it.rar] = v1[it.rar] + it.RecycleGold(); v2[it.rar] = v2[it.rar] + it.RecycleStone(); }
+            vGem[it.rar] = vGem[it.rar] + it.RecycleGem();
             totalCnt = totalCnt + 1;
         }
         if (LgUi.BtnC(CX + CW - 148, CY + 8, 138, 30, Tr.T("rec.all", "一键回收全部") + (totalCnt > 0 ? " (" + LgData.I(totalCnt) + ")" : ""), totalCnt > 0, 1)) {
@@ -43,7 +44,8 @@ public partial class LgApp {
             else if (g.recycleMode == 3) { preview = Tr.F("rec.v.hon", "荣誉 +{0}", LgData.N(v1[r])); }
             else if (g.recycleMode == 4) { preview = Tr.F("rec.v.iron", "黑铁 {0} · 碎片 {1}", LgData.N(v1[r]), LgData.N(v2[r])); }
             else { preview = Tr.F("rec.value", "金币 {0} · 强化石 {1}", LgData.N(v1[r]), LgData.N(v2[r])); }
-            TL(CX + 394, y + 24, preview, LgUi.Paper, 13, true, 224);
+            if (vGem[r] > 0) { preview = preview + " · 元宝 +" + LgData.I(vGem[r]); }
+            TL(CX + 394, y + 24, preview, LgUi.Paper, 13, true, 240);
             if (LgUi.Btn(CX + CW - 118, y + 9, 92, 30, LgData.T("navb", NavBot, 3), cnt[r] > 0)) {
                 int i = 0;
                 while (i < g.bag.Count) { LgItem it = g.bag[i]; if (it.rar == r && !it.locked && !g.IsUpgrade(it)) { g.RecycleItem(it); g.bag.RemoveAt(i); } else { i = i + 1; } }
@@ -54,8 +56,10 @@ public partial class LgApp {
         LgUi.Inset(CX + 14, y2, CW - 28, CH - (y2 - CY) - 12);
         TL(CX + 28, y2 + 20, Tr.T("rec.autohead", "自动回收（挂机拾取时按上方所选模式立即回收，更优装备永远保留）"), LgUi.Gold, 13.5, true, CW - 56);
         string[] opt = new string[] { Tr.T("rec.off", "关闭"), LgData.T("rar", LgData.Rar, 0), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 1)), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 2)), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 3)), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 4)) };
-        int hr = CheckRow(CX + 28, y2 + 48, CW - 56, opt, g.autoRecycle + 1);
+        int hr = CheckRow(CX + 28, y2 + 44, CW - 56, opt, g.autoRecycle + 1);
         if (hr >= 0) { g.autoRecycle = hr - 1; }
+        bool recFull = g.recycleIngotToday >= LgGame.RecycleIngotDailyCap;
+        TL(CX + 28, y2 + 86, "今日极品回收元宝：" + LgData.I(g.recycleIngotToday) + "/" + LgData.I(LgGame.RecycleIngotDailyCap) + "（史诗/传说/神话及高系数或天赋精良装回收额外产出 1~5 元宝，每日上限 30）", recFull ? LgUi.Dim : 0xFFFF8AC0, 11.5, !recFull, CW - 56);
     }
 
     void PageShop() {

@@ -69,7 +69,15 @@ public class LgItem {
     public string FullName() { return (this.enh > 0 ? "+" + LgData.I(this.enh) + " " : "") + this.Name(); }
     public double RecycleGold() { return Math.Floor((10 + this.il * 3) * (1 + this.rar * this.rar * 0.6)); }
     public int RecycleStone() { int[] t = new int[] { 1, 2, 4, 8, 16, 32 }; return t[this.rar]; }
-    public int RecycleGem() { return this.rar >= 3 ? this.rar * 2 : 0; }
+    public bool IsJipin() { return this.rar >= 3 || (this.rar == 2 && (this.coef >= 120 || this.talent > 0)); }
+    public int RecycleGem() {
+        int hi = (this.coef >= 130 || this.talent > 0) ? 1 : 0;
+        if (this.rar >= 5) { return 4 + hi; }
+        if (this.rar == 4) { return 2 + hi; }
+        if (this.rar == 3) { return 1 + hi; }
+        if (this.rar == 2 && (this.coef >= 120 || this.talent > 0)) { return 1; }
+        return 0;
+    }
     public double RecycleExp() { return Math.Floor((25 + this.il * 12) * (1 + this.rar * this.rar * 0.85)); }
     public double RecycleXiuwei() { return Math.Floor((6 + this.il * 1.4) * (1 + this.rar * 0.8)); }
     public double RecycleHonor() { return Math.Floor((2 + this.il * 0.25) * (1 + this.rar * 0.75)); }

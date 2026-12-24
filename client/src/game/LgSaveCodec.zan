@@ -72,7 +72,7 @@ public partial class LgGame {
         st.SetInt("map", this.map); st.SetInt("hunting", this.hunting ? 1 : 0);
         st.Set("play", LgGame.D(this.playTime)); st.Set("kills", LgGame.D(this.kills)); st.Set("dropRar", LgGame.Join(this.dropRar));
         st.SetInt("autoRecycle", this.autoRecycle); st.SetInt("quest", this.quest);
-        st.SetInt("bossTries", this.bossTries); st.SetInt("bossBuy", this.bossBuy); st.Set("mbFirst", LgGame.Bits(this.mbFirst));
+        st.SetInt("bossTries", this.bossTries); st.SetInt("bossBuy", this.bossBuy); st.SetInt("bossDropD", this.bossDropToday); st.SetInt("recIngotD", this.recycleIngotToday); st.Set("mbFirst", LgGame.Bits(this.mbFirst));
         string lc = ""; for (int i = 0; i < 8; i = i + 1) { if (i > 0) { lc = lc + ","; } lc = lc + LgGame.D(this.lairCd[i]); }
         st.Set("lairCd", lc); st.Set("lairFirst", LgGame.Bits(this.lairFirst));
         st.Set("wbNext", LgGame.D(this.wbNext)); st.SetInt("wbSpawn", this.wbSpawn); st.SetInt("wbDone", this.wbDone);
@@ -256,7 +256,7 @@ public partial class LgGame {
         this.map = Math.Max(0, Math.Min(LgData.MapCount - 1, st.GetInt("map", 0))); this.hunting = st.GetInt("hunting", 1) == 1;
         this.playTime = LgGame.P(st.Get("play", "0")); this.kills = LgGame.P(st.Get("kills", "0")); LgGame.Split(st.Get("dropRar", ""), this.dropRar);
         this.autoRecycle = st.GetInt("autoRecycle", 1); this.quest = st.GetInt("quest", 0);
-        this.bossTries = st.GetInt("bossTries", 5); this.bossBuy = Math.Max(0, st.GetInt("bossBuy", 0)); LgGame.ReadBits(st.Get("mbFirst", ""), this.mbFirst);
+        this.bossTries = st.GetInt("bossTries", 5); this.bossBuy = Math.Max(0, st.GetInt("bossBuy", 0)); this.bossDropToday = Math.Max(0, st.GetInt("bossDropD", 0)); this.recycleIngotToday = Math.Max(0, st.GetInt("recIngotD", 0)); LgGame.ReadBits(st.Get("mbFirst", ""), this.mbFirst);
         List<string> lc = st.Get("lairCd", "").Split(',');
         for (int i = 0; i < lc.Count && i < 8; i = i + 1) { this.lairCd[i] = LgGame.P(lc[i]); }
         LgGame.ReadBits(st.Get("lairFirst", ""), this.lairFirst);

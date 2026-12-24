@@ -231,7 +231,7 @@ public partial class LgApp {
         if (showSlotEnh) { TL(x + 12, sy + 2, Tr.F("item.slotenh", "该部位永久强化 +{0}（换装保留）", LgData.I(se)), 0xFF7AD8FF, 11, true, w - 24); sy = sy + 18; }
         if (showSetHint) { TL(x + 12, sy + 1, "套装：计入 " + LgData.T("rar", LgData.Rar, it.rar) + " 4/8/10/12 件共鸣", G.A(rc, 0.9), 10.5, false, w - 24); sy = sy + 17; }
         G.Rect(x + 12, sy - 4, w - 24, 1, 0x35C89A42);
-        TL(x + 12, sy + 6, Tr.F("item.score", "评分 {0}  回收 {1} 金", LgData.N(it.Score()), LgData.N(it.RecycleGold())), LgUi.Dim, 11, false, w - 24);
+        TL(x + 12, sy + 6, Tr.F("item.score", "评分 {0}  回收 {1} 金", LgData.N(it.Score()), LgData.N(it.RecycleGold())) + (it.RecycleGem() > 0 ? (" · 元宝 +" + LgData.I(it.RecycleGem())) : ""), LgUi.Dim, 11, false, w - 24);
         if (cmp) {
             double d = g.Gain(it);
             TL(x + 12, y + h - 12, d > 0 ? Tr.F("item.better", "▲ 比身上装备好（评分 +{0}）", LgData.N(d)) : (d < 0 && cur != null ? Tr.T("item.worse", "▼ 不如身上装备") : Tr.T("item.emptyslot", "身上该部位为空")), d > 0 ? LgUi.Green : LgUi.Red, 12, true, w - 24);
@@ -250,7 +250,7 @@ public partial class LgApp {
             TL(x2 + 52, y + 56, LgData.T("rar", LgData.Rar, cur.rar) + " · " + Tr.F("item.il", "物等 {0}", LgData.I(cur.il)) + " · " + LgData.I(cur.coef) + "%", LgUi.Dim, 10.5, false, w2 - 62);
             G.Rect(x2 + 12, y + 72, w2 - 24, 1, 0x35C89A42);
             for (int i = 0; i < ln2.Count; i = i + 1) { TL(x2 + 12, y + 82 + i * 18, ln2[i], lc2[i], 12.5, false, w2 - 24); }
-            TL(x2 + 12, y + h2 - 12, Tr.F("item.score", "评分 {0}  回收 {1} 金", LgData.N(cur.Score()), LgData.N(cur.RecycleGold())), LgUi.Dim, 11, false, w2 - 24);
+            TL(x2 + 12, y + h2 - 12, Tr.F("item.score", "评分 {0}  回收 {1} 金", LgData.N(cur.Score()), LgData.N(cur.RecycleGold())) + (cur.RecycleGem() > 0 ? (" · 元宝 +" + LgData.I(cur.RecycleGem())) : ""), LgUi.Dim, 11, false, w2 - 24);
         }
     }
     void TipStats(LgItem it, List<string> ln, List<int> lc, LgItem cur) {

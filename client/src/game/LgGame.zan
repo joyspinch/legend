@@ -316,28 +316,28 @@ public partial class LgGame {
     public double SunPotPrice() { return Math.Floor(800 * (1 + this.level / 10.0)); }
     public double ElixirPrice() { return Math.Floor(1800 * (1 + this.level / 10.0)); }
     public double DefElixirPrice() { return Math.Floor(1600 * (1 + this.level / 10.0)); }
+    // 药水缓释回复倍率：内功心法(+0.5%/级)、境界(+4%/境)、五行木(+50%木生机)共同提升红蓝药效
+    public double PotHealBonus() { return 1.0 + this.innerLv * 0.005 + this.realm * 0.04 + this.WuxingVal(1) * 0.5; }
     public bool DrinkHpPot(bool silent) {
         if (this.hpPot <= 0) { if (!silent) { this.Toast(Tr.T("toast.nohppot", "金创药不足，可在挂机栏或商店购入")); } return false; }
         if (this.hp >= this.me.maxHp || this.hpPotCd > 0) { return false; }
         this.hpPot = this.hpPot - 1; this.hpPotCd = 4.0;
-        double inst = Math.Floor(this.me.maxHp * 0.05);
-        double hot = Math.Floor(this.me.maxHp * 0.25);
-        this.hp = Math.Min(this.me.maxHp, this.hp + inst);
-        this.hotRem = Math.Min(this.me.maxHp * 0.35, this.hotRem + hot);
+        double bonus = this.PotHealBonus();
+        double hot = Math.Max(1.0, Math.Floor(this.me.maxHp * 0.08 * bonus));
+        this.hotRem = Math.Min(this.me.maxHp * 0.16 * bonus, this.hotRem + hot);
         this.hotT = 8.0; this.hotTick = 0.5;
-        if (!silent) { this.Toast("饮下金创药：瞬回 +" + LgData.N(inst) + "，8秒缓慢回复 +" + LgData.N(hot)); }
+        if (!silent) { this.Toast("饮下金创药：8秒缓慢回复 +" + LgData.N(hot) + " 气血（纯缓释）"); }
         return true;
     }
     public bool DrinkMpPot(bool silent) {
         if (this.mpPot <= 0) { if (!silent) { this.Toast("魔法药不足，可在挂机栏或商店购入"); } return false; }
         if (this.mp >= this.me.maxMp || this.mpPotCd > 0) { return false; }
         this.mpPot = this.mpPot - 1; this.mpPotCd = 3.5;
-        double inst = Math.Floor(this.me.maxMp * 0.06);
-        double hot = Math.Floor(this.me.maxMp * 0.24);
-        this.mp = Math.Min(this.me.maxMp, this.mp + inst);
-        this.mpHotRem = Math.Min(this.me.maxMp * 0.36, this.mpHotRem + hot);
+        double bonus = this.PotHealBonus();
+        double hot = Math.Max(1.0, Math.Floor(this.me.maxMp * 0.10 * bonus));
+        this.mpHotRem = Math.Min(this.me.maxMp * 0.20 * bonus, this.mpHotRem + hot);
         this.mpHotT = 6.0; this.mpHotTick = 0.5;
-        if (!silent) { this.Toast("饮下魔法药：瞬回 +" + LgData.N(inst) + "，6秒缓慢回蓝 +" + LgData.N(hot)); }
+        if (!silent) { this.Toast("饮下魔法药：6秒缓慢回蓝 +" + LgData.N(hot) + " 法力（纯缓释）"); }
         return true;
     }
     public bool DrinkSunPot(bool silent) {
@@ -786,7 +786,12 @@ public partial class LgGame {
             this.gold = this.gold + it.RecycleGold(); this.cnt[14] = this.cnt[14] + it.RecycleGold();
             this.stones = this.stones + it.RecycleStone();
         }
-        if (it.RecycleGem() > 0) { this.ingot = this.ingot + it.RecycleGem(); }
+        int gem = it.RecycleGem();
+        if (gem > 0 && this.recycleIngotToday < RecycleIngotDailyCap) {
+            int gain = Math.Min(RecycleIngotDailyCap - this.recycleIngotToday, gem);
+            this.ingot = this.ingot + gain;
+            this.recycleIngotToday = this.recycleIngotToday + gain;
+        }
         if (it.talent > 0) { this.wuxingDust = this.wuxingDust + 2 + it.rar; }
     }
     // 一键：穿更好的
@@ -1380,8 +1385,8 @@ public partial class LgGame {
             int gobIg = 2 + oi / 3;
             this.ingot = this.ingot + gobIg;
             this.SpawnDrop(m.x, m.y, 3, 0xFFFF8AC0, "元宝 ×" + LgData.I(gobIg));
-            bool gotTry = this.rng.Range(100) < 35;
-            if (gotTry) { this.bossTries = this.bossTries + 1; this.SpawnDrop(m.x, m.y, 3, 0xFFFF9A5A, "首领挑战次 +1"); }
+            bool gotTry = this.TryDropBossTry(8);
+            if (gotTry) { this.SpawnDrop(m.x, m.y, 3, 0xFFFF9A5A, "首领挑战次 +1"); }
             if (oi >= 1) { this.stones = this.stones + 6; }
             bool gotKey = oi >= 2 && this.rng.Range(100) < 40;
             if (gotKey) { this.keys = this.keys + 1; this.SpawnDrop(m.x, m.y, 4, 0xFFFFD04A, "寻宝钥匙"); }
@@ -1402,10 +1407,9 @@ public partial class LgGame {
                     this.SpawnDrop(m.x, m.y, 2, 0xFFFF8AC0, "元宝 ×" + LgData.I(eIg));
                     this.HLogK("【精英】击杀 " + m.f.name + "，额外掉落 元宝 +" + LgData.I(eIg), 0xFFFF8AC0, 1);
                 }
-                if (this.rng.Range(100) < 15) {
-                    this.bossTries = this.bossTries + 1;
+                if (this.TryDropBossTry(3)) {
                     this.SpawnDrop(m.x, m.y, 3, 0xFFFF9A5A, "首领挑战次 +1");
-                    this.HLogK("【精英】击杀 " + m.f.name + "，获得 首领挑战次数 +1！", 0xFFFF9A5A, 1);
+                    this.HLogK("【精英】击杀 " + m.f.name + "，获得 首领挑战次数 +1（今日玩法掉落 " + LgData.I(this.bossDropToday) + "/3）！", 0xFFFF9A5A, 1);
                 }
             }
             double r = this.rng.Unit();
