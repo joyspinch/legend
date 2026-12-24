@@ -253,7 +253,7 @@ public partial class LgGame {
         LgGame.ReadBits(st.Get("ach", ""), this.achDone); LgGame.ReadBits(st.Get("titles", ""), this.titleOwn); this.title = st.GetInt("title", -1);
         List<string> c = st.Get("cnt", "").Split(',');
         for (int i = 0; i < c.Count && i < this.cnt.Length; i = i + 1) { this.cnt[i] = LgGame.P(c[i]); }
-        this.map = Math.Max(0, Math.Min(9, st.GetInt("map", 0))); this.hunting = st.GetInt("hunting", 1) == 1;
+        this.map = Math.Max(0, Math.Min(LgData.MapCount - 1, st.GetInt("map", 0))); this.hunting = st.GetInt("hunting", 1) == 1;
         this.playTime = LgGame.P(st.Get("play", "0")); this.kills = LgGame.P(st.Get("kills", "0")); LgGame.Split(st.Get("dropRar", ""), this.dropRar);
         this.autoRecycle = st.GetInt("autoRecycle", 1); this.quest = st.GetInt("quest", 0);
         this.bossTries = st.GetInt("bossTries", 5); LgGame.ReadBits(st.Get("mbFirst", ""), this.mbFirst);

@@ -93,7 +93,7 @@ public partial class LgGame {
     public LgDuel duel; public int duelKind; public int duelArg; public string duelTitle;
 
     void InitSys() {
-        this.mbTries = new int[10]; this.mbFirst = new bool[10];
+        this.mbTries = new int[LgData.MapCount]; this.mbFirst = new bool[LgData.MapCount];
         this.bossTries = 5;
         this.lairCd = new double[8]; this.lairFirst = new bool[8];
         this.wbRank = new List<string>(); this.wbDmg = new List<double>();
@@ -488,7 +488,7 @@ public partial class LgGame {
         this.stones = this.stones + 5 + m * 2; this.iron = this.iron + 2;
         this.breakPills = this.breakPills + 1; this.hpPot = this.hpPot + 2;
         this.legendOre = this.legendOre + 1 + m / 3; this.atlasPts = this.atlasPts + 15 + m * 4; this.wuxingDust = this.wuxingDust + 2 + m / 2;
-        if (this.rng.Range(100) < 40) { this.AddRune(Math.Min(13, m / 2 + this.rng.Range(3)), 1); }
+        if (this.rng.Range(100) < 40) { this.AddRune(Math.Min(13, LgData.MapOrderIdx(m) / 2 + this.rng.Range(3)), 1); }
         if (this.rng.Range(100) < 50) { this.oils = this.oils + 1; }
         if (this.rng.Range(100) < 22) { this.tmapScroll = this.tmapScroll + 1; }
         if (this.rng.Range(100) < 35) { this.spiritStoneS = this.spiritStoneS + 1; }
@@ -1403,7 +1403,7 @@ public partial class LgGame {
         int r = this.rng.Range(100);
         if (r < 55) { this.ChatAdd(Tr.F("chat.line", "{0}：{1}", nm, LgData.T("talk", this.Talk, this.rng.Range(this.Talk.Length))), 0xFFD8D0C0, 1); }
         else if (r < 75) { this.ChatAdd(Tr.F("bc.ai.cor", "【播报】{0} 在无尽回廊第 {1} 层击败守关者", LgData.AI(nm), LgData.I((int)this.NpcStat(ni, 2))), 0xFFC07AFF, 0); }
-        else if (r < 90) { this.ChatAdd(Tr.F("bc.ai.drop", "【播报】{0} 在{1}获得{2}装备", LgData.AI(nm), LgData.T("map", LgData.Map, this.rng.Range(Math.Min(10, this.BestMap() + 2))), LgData.T("rar", LgData.Rar, 3 + this.rng.Range(2))), 0xFFFFA43A, 0); }
+        else if (r < 90) { int mi = LgData.MapOrder[this.rng.Range(Math.Min(LgData.MapCount, LgData.MapOrderIdx(this.BestMap()) + 2))]; this.ChatAdd(Tr.F("bc.ai.drop", "【播报】{0} 在{1}获得{2}装备", LgData.AI(nm), LgData.T("map", LgData.Map, mi), LgData.T("rar", LgData.Rar, 3 + this.rng.Range(2))), 0xFFFFA43A, 0); }
         else { this.ChatAdd(Tr.F("bc.ai.guild", "【行会】AI 行会「{0}」正在招募成员", LgData.T("guild", LgData.Guild, this.npcs[ni].guild)), 0xFF7FE08A, 0); }
     }
 }

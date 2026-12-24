@@ -203,7 +203,7 @@ public partial class LgGame {
         for (int i = 0; i < 40; i = i + 1) { this.gemSocketType[i] = -1; this.gemSocketOpen[i] = (i % LgData.GemSockets) == 0; }
         this.gemInv = new int[72]; this.gemMutPool = new int[5];
         this.books = new List<LgBook>();
-        this.codex = new bool[120]; this.codexRar = new int[120]; this.codexCoef = new int[120]; this.monKills = new int[40];
+        this.codex = new bool[120]; this.codexRar = new int[120]; this.codexCoef = new int[120]; this.monKills = new int[LgData.MonCount];
         this.achDone = new bool[LgData.Ach.Length]; this.titleOwn = new bool[LgData.Title.Length];
         this.cnt = new double[17];
         this.dropRar = new int[6];
@@ -392,7 +392,7 @@ public partial class LgGame {
         return this.level >= LgData.SkillUnlock[k] || this.rb > 0;
     }
     public int CodexCount() { int n = 0; for (int i = 0; i < 120; i = i + 1) { if (this.codex[i]) { n = n + 1; } } return n; }
-    public int MonCodexCount() { int n = 0; for (int i = 0; i < 40; i = i + 1) { if (this.monKills[i] >= 200) { n = n + 1; } } return n; }
+    public int MonCodexCount() { int n = 0; for (int i = 0; i < this.monKills.Length; i = i + 1) { if (this.monKills[i] >= 200) { n = n + 1; } } return n; }
     public int TotalEnh() { int n = 0; for (int s = 0; s < LgData.Slots; s = s + 1) { n = n + this.slotEnh[s]; } return n; }
     public int ResTier() { int e = this.TotalEnh(); if (e >= 140) { return 5; } if (e >= 100) { return 4; } if (e >= 70) { return 3; } if (e >= 40) { return 2; } if (e >= 20) { return 1; } return 0; }
     public int ResNext() { int[] t = new int[] { 20, 40, 70, 100, 140, 140 }; return t[this.ResTier()]; }
@@ -459,7 +459,7 @@ public partial class LgGame {
         LgFighter f = new LgFighter();
         int L = this.level;
         double rm = this.RbMul();
-        double[] mk = new double[] { 1.0, 1.25, 0.96 };
+        double[] mk = new double[] { 1.04, 1.12, 1.00 };
         double[] dk = new double[] { 1.4, 0.7, 1.0 };
         double[] hk = new double[] { 20, 12, 16 };
         double mn0 = (1 + L * 0.55) * mk[this.cls] * rm; double mx0 = (3 + L * 1.15) * mk[this.cls] * rm;
@@ -831,8 +831,9 @@ public partial class LgGame {
     }
 
     // ---------------- 地图挂机 ----------------
-    public bool MapOpen(int m) { return this.level >= LgData.MapLv[m] && this.rb >= LgData.MapRb[m]; }
+    public bool MapOpen(int m) { return m >= 0 && m < LgData.MapCount && this.level >= LgData.MapLv[m] && this.rb >= LgData.MapRb[m]; }
     public void GoMap(int m) {
+        if (m < 0 || m >= LgData.MapCount) { return; }
         if (!this.MapOpen(m)) { this.Toast(Tr.F("toast.needlv", "需要 {0}", LgGame.ReqText(LgData.MapRb[m], LgData.MapLv[m]))); return; }
         this.map = m; this.mobs.Clear(); this.drops.Clear(); this.target = null; this.hunting = true;
         this.hx = 350; this.hy = 150;
@@ -847,7 +848,14 @@ public partial class LgGame {
         this.drops.Add(d);
         while (this.drops.Count > 24) { this.drops.RemoveAt(0); }
     }
-    public int BestMap() { int b = 0; for (int m = 0; m < 10; m = m + 1) { if (this.MapOpen(m)) { b = m; } } return b; }
+    public int BestMap() {
+        int b = 0;
+        for (int i = 0; i < LgData.MapCount; i = i + 1) {
+            int m = LgData.MapOrder[i];
+            if (this.MapOpen(m)) { b = m; }
+        }
+        return b;
+    }
 
     LgMob SpawnMob() {
         LgMob m = new LgMob();
@@ -966,29 +974,47 @@ public partial class LgGame {
             }
         }
         LgMob t = this.target;
-        double range = this.cls == 1 ? 155 : (this.cls == 2 ? 120 : 46);
-        double kiteDist = this.cls == 1 ? 98 : (this.cls == 2 ? 78 : 0);
-        if (kiteDist > 0 && this.huntStance == 2) { kiteDist = kiteDist + 24; }
+        // 远程射程（均小于怪物警戒视野 220px，杜绝站视野外白嫖清场）
+        double range = this.cls == 1 ? 142 : (this.cls == 2 ? 118 : 46);
+        double kiteDist = this.cls == 1 ? 88 : (this.cls == 2 ? 72 : 0);
+        if (kiteDist > 0 && this.huntStance == 2) { kiteDist = kiteDist + 16; }
         bool inCombat = false;
         this.heroMoving = false;
         bool kiting = false;
-        // 远程职业（法师/道士）风筝走位：怪物贴近警戒距时计算排斥向量 + 场地绕行分量，边退边打不卡死角
-        if (kiteDist > 0) {
+        // 远程防卡死：若当前目标拉出射程但身旁有贴近怪，立即切火最近威胁怪，绝不空跑卡死
+        if (kiteDist > 0 && t != null) {
+            double tdx = t.x - this.hx; double tdy = t.y - this.hy;
+            double tdist = Math.Sqrt(tdx * tdx + tdy * tdy);
+            if (tdist > range + 6) {
+                LgMob near = null; double nearD = range + 6;
+                for (int i = 0; i < this.mobs.Count; i = i + 1) {
+                    LgMob m = this.mobs[i];
+                    if (m.dieT > 0) { continue; }
+                    double d = Math.Sqrt((m.x - this.hx) * (m.x - this.hx) + (m.y - this.hy) * (m.y - this.hy));
+                    if (d < nearD) { nearD = d; near = m; }
+                }
+                if (near != null) { this.target = near; t = near; }
+            }
+        }
+        // 远程职业（术士/符师）走A风筝：抬手施法时短暂驻足，其余时间边退边打，防卡死且怪物能真实追上
+        if (kiteDist > 0 && t != null) {
+            double tdistNow = Math.Sqrt((t.x - this.hx) * (t.x - this.hx) + (t.y - this.hy) * (t.y - this.hy));
             double rx = 0; double ry = 0;
             for (int i = 0; i < this.mobs.Count; i = i + 1) {
                 LgMob m = this.mobs[i];
-                if (m.dieT > 0) { continue; }
+                if (m.dieT > 0 || m.affix == 4) { continue; }
                 double ex = this.hx - m.x; double ey = this.hy - m.y;
                 double ed = Math.Sqrt(ex * ex + ey * ey);
-                if (ed < kiteDist + 24) {
-                    double w = (kiteDist + 24 - ed) / (kiteDist + 24);
+                if (ed < kiteDist + 16) {
+                    double w = (kiteDist + 16 - ed) / (kiteDist + 16);
                     if (ed < 1.0) { ex = 1.0; ey = 0.0; ed = 1.0; }
                     rx = rx + (ex / ed) * (w * w + 0.25);
                     ry = ry + (ey / ed) * (w * w + 0.25);
                 }
             }
             double rlen = Math.Sqrt(rx * rx + ry * ry);
-            if (rlen > 0.01) {
+            // 只有目标在射程内才拉扯，目标太远时优先追近不卡死
+            if (rlen > 0.01 && tdistNow <= range + 14) {
                 kiting = true;
                 double cx = 350.0 - this.hx; double cy = 150.0 - this.hy;
                 double clen = Math.Sqrt(cx * cx + cy * cy);
@@ -999,14 +1025,16 @@ public partial class LgGame {
                 else if (this.hx > 604) { bx = -(this.hx - 604) / 54.0; }
                 if (this.hy < 72) { by = (72 - this.hy) / 38.0; }
                 else if (this.hy > 220) { by = -(this.hy - 220) / 38.0; }
-                double vx = rx / rlen * 0.72 + tx * 0.34 + bx * 0.85;
-                double vy = ry / rlen * 0.72 + ty * 0.34 + by * 0.85;
+                double vx = rx / rlen * 0.70 + tx * 0.36 + bx * 0.90;
+                double vy = ry / rlen * 0.70 + ty * 0.36 + by * 0.90;
                 double vlen = Math.Sqrt(vx * vx + vy * vy);
                 if (vlen > 0.01) {
-                    double ksp = (this.cls == 1 ? 96 : 90) * dt;
+                    bool casting = this.atkAnim > 0.08 || this.skillAnim > 0.30;
+                    double baseSp = this.cls == 1 ? 70.0 : 68.0;
+                    double ksp = baseSp * (casting ? 0.22 : 1.0) * dt;
                     this.hx = Math.Max(42, Math.Min(658, this.hx + vx / vlen * ksp));
                     this.hy = Math.Max(34, Math.Min(258, this.hy + vy / vlen * ksp));
-                    this.heroMoving = true;
+                    if (!casting) { this.heroMoving = true; }
                 }
             }
         }
@@ -1017,23 +1045,24 @@ public partial class LgGame {
             double dist = Math.Sqrt(dx * dx + dy * dy);
             if (!kiting && dist > range) {
                 this.heroMoving = true;
-                double sp = 85 * dt;
+                double sp = (this.cls == 0 ? 96.0 : 80.0) * dt;
                 this.hx = Math.Max(42, Math.Min(658, this.hx + dx / dist * Math.Min(sp, dist - range + 1)));
                 this.hy = Math.Max(34, Math.Min(258, this.hy + dy / dist * Math.Min(sp, dist - range + 1)));
             }
-            if (dist <= range + (kiting ? 14 : 0)) {
+            if (dist <= range + (kiting ? 18 : 2)) {
                 inCombat = true;
                 this.atkT = this.atkT - dt;
                 if (this.atkT <= 0) {
-                    double spd = this.me.speed * (this.huntStance == 1 ? 0.88 : 1.0) * (this.feverT > 0 ? 0.75 : 1.0);
-                    this.atkT = Math.Max(0.28, spd);
+                    double clsSpd = this.cls == 1 ? 1.08 : 1.0;
+                    double spd = this.me.speed * clsSpd * (this.huntStance == 1 ? 0.88 : 1.0) * (this.feverT > 0 ? 0.75 : 1.0);
+                    this.atkT = Math.Max(0.30, spd);
                     this.atkAnim = 0.25;
                     this.HitMob(t, 1 + this.me.extra, false);
                 }
                 this.Skills(dt * (this.huntStance == 1 ? 1.12 : 1.0), t);
             }
         }
-        // 怪物反击（靠近的怪会围上来；黄金地精不反击且会闪躲）
+        // 怪物追杀与反击（视野 220px 远超远程射程，且任何受击/被AOE波及的怪立即全图追杀；黄金地精不反击且会闪躲）
         for (int i = 0; i < this.mobs.Count; i = i + 1) {
             LgMob m = this.mobs[i];
             if (m.dieT > 0) { continue; }
@@ -1050,10 +1079,10 @@ public partial class LgGame {
                 }
                 continue;
             }
-            bool aggro = m == t || dist < 120;
+            bool aggro = m == t || dist < 220 || m.f.hp < m.f.maxHp;
             if (!aggro) { continue; }
             if (dx > 4) { m.faceRight = true; } else if (dx < -4) { m.faceRight = false; }
-            if (dist > 40) { m.moving = true; double sp = 42 * dt; m.x = m.x + dx / dist * sp; m.y = m.y + dy / dist * sp; }
+            if (dist > 40) { m.moving = true; double msp = (m.affix == 1 ? 80.0 : ((m.affix >= 2 && m.affix <= 3) ? 74.0 : 62.0)); double sp = msp * dt; m.x = m.x + dx / dist * sp; m.y = m.y + dy / dist * sp; }
             else {
                 inCombat = true;
                 m.atkT = m.atkT - dt;
@@ -1110,13 +1139,13 @@ public partial class LgGame {
             if (this.SkillCanCastHunt(6, t) && this.skT6 <= 0) { this.skT6 = 11 * this.SkillCdMul(6); this.CastVfx(b + 6, t.x, t.y); this.Ev(ESkill, 1, t.x, t.y, b + 6, null); this.Aoe(t, 160, this.SkillV(6) / 100.0, 4); }
             if (this.SkillCanCastHunt(7, t) && this.skT7 <= 0) { this.skT7 = 16 * this.SkillCdMul(7); this.CastVfx(b + 7, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 7, null); this.HitMob(t, 1 + this.SkillV(7) / 100.0, true); }
         } else if (c == 1) {
-            if (this.SkillCanCastHunt(0, t) && this.skT3 <= 0) { this.skT3 = 4 * this.SkillCdMul(0); this.CastVfx(b + 0, t.x, t.y); this.Ev(ESkill, 0, t.x, t.y, b + 0, null); this.HitMob(t, 1 + this.SkillV(0) / 100.0, true); }
-            if (this.SkillCanCastHunt(1, t) && this.skT1 <= 0) { this.skT1 = 7 * this.SkillCdMul(1); this.CastVfx(b + 1, t.x, t.y); this.Ev(ESkill, 1, t.x, t.y, b + 1, null); this.Aoe(t, 170, this.SkillV(1) / 100.0, 3); }
-            if (this.SkillCanCastHunt(2, t) && this.skT2 <= 0) { this.skT2 = 12 * this.SkillCdMul(2); this.CastVfx(b + 2, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 2, null); this.Aoe(t, 400, this.SkillV(2) / 100.0, 99); }
-            if (this.SkillCanCastHunt(4, t) && this.skT4 <= 0) { this.skT4 = 9 * this.SkillCdMul(4); this.CastVfx(b + 4, t.x, t.y); this.Ev(ESkill, 1, t.x, t.y, b + 4, null); this.Aoe(t, 210, this.SkillV(4) / 100.0, 99); }
-            if (this.SkillCanCastHunt(5, t) && this.skT5 <= 0) { this.skT5 = 15 * this.SkillCdMul(5); this.CastVfx(b + 5, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 5, null); this.HitMob(t, 1 + this.SkillV(5) / 100.0, true); }
-            if (this.SkillCanCastHunt(6, t) && this.skT6 <= 0) { this.skT6 = 12 * this.SkillCdMul(6); this.CastVfx(b + 6, t.x, t.y); this.Ev(ESkill, 1, t.x, t.y, b + 6, null); this.Aoe(t, 240, this.SkillV(6) / 100.0, 99); }
-            if (this.SkillCanCastHunt(7, t) && this.skT7 <= 0) { this.skT7 = 16 * this.SkillCdMul(7); this.CastVfx(b + 7, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 7, null); this.Aoe(t, 260, this.SkillV(7) / 100.0, 99); }
+            if (this.SkillCanCastHunt(0, t) && this.skT3 <= 0) { this.skT3 = 4.5 * this.SkillCdMul(0); this.CastVfx(b + 0, t.x, t.y); this.Ev(ESkill, 0, t.x, t.y, b + 0, null); this.HitMob(t, 1 + this.SkillV(0) / 100.0, true); }
+            if (this.SkillCanCastHunt(1, t) && this.skT1 <= 0) { this.skT1 = 7.5 * this.SkillCdMul(1); this.CastVfx(b + 1, t.x, t.y); this.Ev(ESkill, 1, t.x, t.y, b + 1, null); this.Aoe(t, 165, this.SkillV(1) / 100.0, 3); }
+            if (this.SkillCanCastHunt(2, t) && this.skT2 <= 0) { this.skT2 = 14 * this.SkillCdMul(2); this.CastVfx(b + 2, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 2, null); this.Aoe(t, 230, this.SkillV(2) / 100.0, 6); }
+            if (this.SkillCanCastHunt(4, t) && this.skT4 <= 0) { this.skT4 = 11 * this.SkillCdMul(4); this.CastVfx(b + 4, t.x, t.y); this.Ev(ESkill, 1, t.x, t.y, b + 4, null); this.Aoe(t, 170, this.SkillV(4) / 100.0, 5); }
+            if (this.SkillCanCastHunt(5, t) && this.skT5 <= 0) { this.skT5 = 16 * this.SkillCdMul(5); this.CastVfx(b + 5, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 5, null); this.HitMob(t, 1 + this.SkillV(5) / 100.0, true); }
+            // 6 号技能「护体灵环」为纯被动减伤+气血，不再额外触发全屏 AOE
+            if (this.SkillCanCastHunt(7, t) && this.skT7 <= 0) { this.skT7 = 22 * this.SkillCdMul(7); this.CastVfx(b + 7, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 7, null); this.Aoe(t, 210, this.SkillV(7) / 100.0, 6); }
         } else {
             if (this.SkillCanCastHunt(3, t) && this.skT2 <= 0 && this.hp < this.me.maxHp * 0.72) { this.skT2 = 8 * this.SkillCdMul(3); this.hp = Math.Min(this.me.maxHp, this.hp + this.me.heal); this.CastVfx(b + 3, this.hx, this.hy); this.Ev(ESkill, 0, this.hx, this.hy, b + 3, null); }
             if (this.SkillCanCastHunt(4, t) && this.skT4 <= 0) { this.skT4 = 9 * this.SkillCdMul(4); this.CastVfx(b + 4, t.x, t.y); this.Ev(ESkill, 1, t.x, t.y, b + 4, null); this.Aoe(t, 190, this.SkillV(4) / 100.0, 99); }

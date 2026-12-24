@@ -278,16 +278,25 @@ public class LgArt {
             int mc = LgData.MapColor[m];
             G.RGrad(x, y, w, h, 4, G.Lerp(mc, 0xFF0A0806, 0.82), G.Lerp(mc, 0xFF050403, 0.9));
         }
-        // 氛围环境微粒（依地图地貌区分）
+        // 氛围环境微粒（依 20 张地图地貌区分）
         int mc2 = LgData.MapColor[m];
         for (int i = 0; i < 14; i = i + 1) {
             double ph = (t * (0.08 + (i % 4) * 0.025) + i * 0.19) % 1.0;
             double px = x + 18 + ((i * 97 + (int)(Math.Sin(t + i) * 14)) % (int)(w - 36));
             double py;
-            if (m == 5 || m == 8 || m == 4) { py = y + h - 14 - ph * (h - 28); }
+            if (m == 4 || m == 5 || m == 8 || m == 11 || m == 14 || m == 15 || m == 16 || m == 19) { py = y + h - 14 - ph * (h - 28); }
             else { py = y + 14 + ph * (h - 28); }
             double a = Math.Sin(ph * Math.PI) * 0.55;
-            int pc = m == 5 ? 0xFFFF8A3A : (m == 6 ? 0xFFC8EEFF : (m == 8 ? 0xFFC88AFF : (m == 1 ? 0xFFD87A3A : G.Lerp(mc2, 0xFFFFE8A0, 0.5))));
+            int pc = (m == 5 || m == 16) ? 0xFFFF8A3A
+                : ((m == 6 || m == 17) ? 0xFFC8EEFF
+                : ((m == 8 || m == 19) ? 0xFFC88AFF
+                : (m == 10 ? 0xFF6EF09A
+                : ((m == 11 || m == 14) ? 0xFFFF5A5A
+                : (m == 12 ? 0xFFA4A8FF
+                : (m == 13 ? 0xFF9CD8FF
+                : (m == 15 ? 0xFF68F0E8
+                : (m == 18 ? 0xFFFFE07A
+                : (m == 1 ? 0xFFD87A3A : G.Lerp(mc2, 0xFFFFE8A0, 0.5))))))))));
             G.Circle(px, py, 1.2 + (i % 2) * 0.8, G.A(pc, a));
         }
         // 四边微暗压边，让前景怪物与血条更清晰

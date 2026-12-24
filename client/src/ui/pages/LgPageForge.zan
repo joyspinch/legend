@@ -32,13 +32,47 @@ public partial class LgApp {
             Tr.T("forge.tab.bl", "祝福传承"), Tr.T("forge.tab.rune", "符文之语"), Tr.T("forge.tab.tal", "天赋转移"),
             Tr.T("forge.tab.gem", "宝石打孔")
         };
+        string[] tabScope = new string[] {
+            "针对部位 · 换装永久保留",
+            "针对当前装备 · 随装变更",
+            "针对当前装备 · 随装变更",
+            "针对武器位 · 换武保留",
+            "针对角色全局 · 永久生效",
+            "针对当前装备 · 随装变更",
+            "针对部位 · 换装永久保留"
+        };
+        int[] tabScopeCol = new int[] {
+            0xFF7FE08A, 0xFFFFB25A, 0xFFFFB25A, 0xFF7FE08A, 0xFF7AD8FF, 0xFFFFB25A, 0xFF7FE08A
+        };
+        string[] tabScopeDesc = new string[] {
+            "强化等级绑定在当前装备槽位上，更换任何新装备都会自动继承 +N 强化加成。",
+            "消耗材料或副装直接提升当前穿戴这件装备的物等与系数；更换新装备后需重新升阶。",
+            "重铸当前穿戴这件装备的品质系数与天赋词条；更换新装备后需重新洗炼。",
+            "祝福幸运绑定在武器槽位上，更换任意新武器都会永久保留当前幸运等级。",
+            "龙珠形态与符文之语均为角色全局系统，激活后对全职业、全装备永久生效。",
+            "将背包副装的天赋词条转移到当前穿戴这件装备上；换装时随装备带走。",
+            "宝石孔位与镶嵌宝石绑定在 8 个部位槽位上，更换新装备时全部宝石自动继承。"
+        };
         double tw = 66; double tgap = 3;
         for (int i = 0; i < 7; i = i + 1) {
-            if (LgUi.Tab(x2 + i * (tw + tgap), CY + 46, tw, 26, tabs[i], this.forgeTab == i)) { this.forgeTab = i; Sfx.Tick(); }
+            double tx0 = x2 + i * (tw + tgap);
+            if (LgUi.Tab(tx0, CY + 46, tw, 26, tabs[i], this.forgeTab == i)) { this.forgeTab = i; Sfx.Tick(); }
+            if (Ui.Hit(tx0, CY + 46, tw, 26)) {
+                this.SetRichTip(tabs[i], tabScope[i], tabScopeDesc[i], "提示：绿色=部位继承 · 橙色=单件装备 · 蓝色=角色全局", tabScopeCol[i], this.mx, this.my);
+            }
         }
         LgUi.Inset(x2, CY + 78, w2, CH - 92);
         // 页签 4：符文之语 · 龙珠九形态 & 传说培养 & 1#~14# 符文石（全局系统，占满右区）
         if (this.forgeTab == 4) { this.PageForgeRune(x2, w2); return; }
+        // 右上角作用域徽章（一眼区分针对部位 / 针对单件装备）
+        int scCol = tabScopeCol[this.forgeTab];
+        double sbw = 176; double sbx = x2 + w2 - sbw - 10; double sby = CY + 85;
+        G.RRect(sbx, sby, sbw, 22, 4, (this.forgeTab == 0 || this.forgeTab == 3 || this.forgeTab == 6) ? 0xD8122818 : 0xD82E1E10);
+        G.RStroke(sbx, sby, sbw, 22, 4, scCol, 1.1);
+        TC(sbx + sbw / 2, sby + 11, tabScope[this.forgeTab], scCol, 10.5, true, sbw - 8);
+        if (Ui.Hit(sbx, sby, sbw, 22)) {
+            this.SetRichTip(tabs[this.forgeTab] + " · 作用说明", tabScope[this.forgeTab], tabScopeDesc[this.forgeTab], "", scCol, this.mx, this.my);
+        }
 
         LgItem fi = g.equip[this.forgeSlot];
         if (fi == null && (this.forgeTab == 1 || this.forgeTab == 2 || this.forgeTab == 5)) {
@@ -53,7 +87,7 @@ public partial class LgApp {
             G.Glow(cx, cy, 58, 0xFF68E898, 75);
             LgArt.ItemIcon(0, 4, g.cls, cx + iconOffX, cy, iconScale, this.time);
             if (this.forgeFxT > 0) { LgArt.ForgeVfx(cx, cy, this.forgeFxKind, fxP, this.forgeFxCol); }
-            TL(x2 + 120, CY + 106, Tr.F("forge.blhead", "武器祝福 · 幸运 +{0} / +7", LgData.I(g.wepLuck)), 0xFF7FE08A, 17, true, w2 - 136);
+            TL(x2 + 120, CY + 106, Tr.F("forge.blhead", "武器祝福 · 幸运 +{0} / +7", LgData.I(g.wepLuck)), 0xFF7FE08A, 17, true, w2 - 312);
             TL(x2 + 120, CY + 132, Tr.F("forge.bloil", "持有祝福油：{0} 瓶", LgData.N(g.oils)), 0xFFFFE07A, 13.5, true, w2 - 136);
             WrapN(x2 + 120, CY + 154, w2 - 136, Tr.T("forge.bldesc", "喝祝福油可永久提升武器幸运（换武器自动保留），每次幸运 +1 使出手打出攻击上限的概率提高 8%。"), LgUi.Dim, 11.5, 3);
         } else if (fi != null) {
@@ -62,7 +96,7 @@ public partial class LgApp {
             if (this.forgeFxT > 0) { LgArt.ForgeVfx(cx, cy, this.forgeFxKind, fxP, this.forgeFxCol); }
             int se0 = g.slotEnh[this.forgeSlot];
             string hdr = fi.FullName() + (se0 > 0 ? "  [+" + LgData.I(se0) + "]" : "");
-            TL(x2 + 120, CY + 102, hdr, LgData.RarColor[fi.rar], 16.5, true, w2 - 136);
+            TL(x2 + 120, CY + 102, hdr, LgData.RarColor[fi.rar], 16.5, true, w2 - 312);
             List<string> ln = new List<string>(); List<int> lc = new List<int>();
             this.TipStats(fi, ln, lc, null);
             int maxLn = Math.Min(ln.Count, 5);
@@ -71,7 +105,7 @@ public partial class LgApp {
             G.Glow(cx, cy, 52, LgUi.Gold, 55);
             LgArt.SlotEmpty(cx - 30 + iconOffX, cy - 30, 60, 60);
             if (this.forgeFxT > 0) { LgArt.ForgeVfx(cx, cy, this.forgeFxKind, fxP, this.forgeFxCol); }
-            TL(x2 + 120, CY + 108, LgData.T("slot", LgData.Slot, this.forgeSlot) + "  +" + LgData.I(g.slotEnh[this.forgeSlot]), LgUi.Gold, 17, true, w2 - 136);
+            TL(x2 + 120, CY + 108, LgData.T("slot", LgData.Slot, this.forgeSlot) + "  +" + LgData.I(g.slotEnh[this.forgeSlot]), LgUi.Gold, 17, true, w2 - 312);
             WrapN(x2 + 120, CY + 136, w2 - 136, Tr.T("forge.slotempty", "当前部位未穿戴装备，但仍可提前强化部位；换上任意装备立即享受永久加成。"), LgUi.Dim, 11.5, 3);
         }
 
@@ -310,7 +344,10 @@ public partial class LgApp {
         G.RRect(x2 + 12, y1, w2 - 24, 112, 5, 0xFF1A120C);
         G.RStroke(x2 + 12, y1, w2 - 24, 112, 5, 0xFFFFB04A, 1.3);
         string fn = LgData.T("dform", LgData.DragonForm, g.dragonForm);
-        TL(x2 + 22, y1 + 16, Tr.F("forge.dhead", "符文之语 · 龙珠「{0}」（{1}/9 形态）", fn, LgData.I(g.dragonForm)), 0xFFFFD04A, 14, true, w2 - 44);
+        TL(x2 + 22, y1 + 16, Tr.F("forge.dhead", "符文之语 · 龙珠「{0}」（{1}/9 形态）", fn, LgData.I(g.dragonForm)), 0xFFFFD04A, 14, true, w2 - 204);
+        G.RRect(x2 + w2 - 178, y1 + 7, 158, 20, 4, 0xD8102432);
+        G.RStroke(x2 + w2 - 178, y1 + 7, 158, 20, 4, 0xFF7AD8FF, 1.1);
+        TC(x2 + w2 - 99, y1 + 17, "针对角色全局 · 永久生效", 0xFF7AD8FF, 10, true, 150);
         TL(x2 + 22, y1 + 36, Tr.F("forge.dbon", "当前加成：主属性 +{0} · 生命 +{1} · 暴击 +{2}", LgData.Pct(g.dragonForm * 0.035), LgData.Pct(g.dragonForm * 0.035), LgData.Pct(g.dragonForm * 0.008)), LgUi.Green, 11.5, true, w2 - 44);
         if (g.dragonForm < 9) {
             int r0 = g.DragonRuneStart();

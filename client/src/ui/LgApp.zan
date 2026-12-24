@@ -42,7 +42,7 @@ public partial class LgApp : IGuiHostLoop {
     int sel = -1; int selWh = -1; double lastBagClickT; int lastBagClickIdx = -1;
     int forgeSlot; int forgeTab; bool forgeProtect; int rankTab; int listPage; int chatTab; int shopTab;
     int setTab;
-    int innerTab; int titleTab; int codexTab;
+    int innerTab; int titleTab; int codexTab; int mapPage; int codexMonPage;
     int corTab; int siegeTab; int guildTab; int rankPageTab; int helpTab;
     int gemPageTab; int gemPartSel; int gemSockSel; int inspectNpc = -1; int bookPage;
     bool langDropOpen; double langDropX; double langDropY; double langDropW;
@@ -279,7 +279,7 @@ public partial class LgApp : IGuiHostLoop {
             this.ToastCol(Tr.F("nav.locked", "该玩法需达到 {0} 后开放", this.g.PageLockText(p)), 0xFFFFB27A, 2);
             return;
         }
-        if (p != this.page) { this.page = p; this.pageT = 0; this.sel = -1; this.listPage = 0; this.inspectNpc = -1; this.bookPage = 0; this.langDropOpen = false; this.fx.texts.Clear(); this.fx.parts.Clear(); }
+        if (p != this.page) { this.page = p; this.pageT = 0; this.sel = -1; this.listPage = 0; this.inspectNpc = -1; this.bookPage = 0; this.langDropOpen = false; this.fx.texts.Clear(); this.fx.parts.Clear(); if (p == 1 && this.g != null) { this.mapPage = LgData.MapOrderIdx(this.g.map) >= 10 ? 1 : 0; } }
     }
 
     public void Event(GuiHost h, int kind, int code) {

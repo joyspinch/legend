@@ -42,8 +42,11 @@ public partial class LgApp {
                 this.SetRichTip(over ? "越级经验加成" : "怪物等级压制", subT, descT, "当前经验倍率：" + LgData.I((int)Math.Round(expMul * 100)) + "%", bc, this.mx, this.my);
             }
         }
-        if (LgUi.Btn(CX + 370, CY + 6, 50, 24, Tr.T("hunt.prev", "上图"), m > 0 && g.MapOpen(m - 1))) { g.GoMap(m - 1); }
-        if (LgUi.Btn(CX + 426, CY + 6, 50, 24, Tr.T("hunt.next", "下图"), m < 9 && g.MapOpen(m + 1))) { g.GoMap(m + 1); }
+        int moi = LgData.MapOrderIdx(m);
+        int prevM = moi > 0 ? LgData.MapOrder[moi - 1] : -1;
+        int nextM = moi < LgData.MapCount - 1 ? LgData.MapOrder[moi + 1] : -1;
+        if (LgUi.Btn(CX + 370, CY + 6, 50, 24, Tr.T("hunt.prev", "上图"), prevM >= 0 && g.MapOpen(prevM))) { g.GoMap(prevM); }
+        if (LgUi.Btn(CX + 426, CY + 6, 50, 24, Tr.T("hunt.next", "下图"), nextM >= 0 && g.MapOpen(nextM))) { g.GoMap(nextM); }
         // 场地（手绘地图底图）
         int mc = LgData.MapColor[m];
         LgArt.MapBg(m, fx, fy, fw, fh, this.time);
@@ -328,22 +331,33 @@ public partial class LgApp {
 
     void PageMaps() {
         LgGame g = this.g;
-        LgUi.Header(CX + 10, CY + 8, CW - 20, LgData.T("nav", NavTop, 1));
-        for (int m = 0; m < 10; m = m + 1) {
-            double x = CX + 14 + (m % 2) * 368; double y = CY + 48 + (m / 2) * 100; double w = 360; double h = 92;
+        int op0 = 0; int op1 = 0; int fk = 0;
+        for (int i = 0; i < LgData.MapCount; i = i + 1) {
+            int mi = LgData.MapOrder[i];
+            if (g.MapOpen(mi)) { if (i < 10) { op0 = op0 + 1; } else { op1 = op1 + 1; } }
+            if (g.mbFirst[mi]) { fk = fk + 1; }
+        }
+        LgUi.Header(CX + 10, CY + 8, CW - 20, LgData.T("nav", NavTop, 1) + " · 共 20 图（已解锁 " + LgData.I(op0 + op1) + "/20 · 首领首杀 " + LgData.I(fk) + "/20）");
+        if (LgUi.Tab(CX + 14, CY + 44, 196, 26, "凡尘十域 (0转 · " + LgData.I(op0) + "/10)", this.mapPage == 0)) { this.mapPage = 0; Sfx.Tick(); }
+        if (LgUi.Tab(CX + 218, CY + 44, 210, 26, "仙魔十域 (1-8转 · " + LgData.I(op1) + "/10)", this.mapPage == 1)) { this.mapPage = 1; Sfx.Tick(); }
+        TR(CX + CW - 16, CY + 57, "当前所在：" + LgData.T("map", LgData.Map, g.map), LgUi.Gold, 12, true, 260);
+        int off = this.mapPage * 10;
+        for (int j = 0; j < 10; j = j + 1) {
+            int m = LgData.MapOrder[off + j];
+            double x = CX + 14 + (j % 2) * 368; double y = CY + 78 + (j / 2) * 94; double w = 360; double h = 86;
             bool open = g.MapOpen(m);
             bool on = g.map == m;
             bool hov = open && Ui.Hit(x, y, w, h);
             int mc = LgData.MapColor[m];
-            G.RGrad(x, y, w, h, 5, G.Lerp(mc, 0xFF0A0806, on ? 0.6 : 0.8), 0xFF0A0806);
+            G.RGrad(x, y, w, h, 5, G.Lerp(mc, 0xFF0A0806, on ? 0.58 : 0.80), 0xFF0A0806);
             G.RStroke(x, y, w, h, 5, on ? 0xFFFFD27A : (hov ? G.Lerp(mc, 0xFFFFFFFF, 0.3) : G.A(mc, 0.5)), on ? 2 : 1);
-            LgArt.Monster(LgData.MonShape[m * 4 + 3], this.MonCol(m * 4 + 3), x + 50, y + 80, 0.42, this.time + m, 0, 0, false, mc);
-            TL(x + 100, y + 20, LgData.T("map", LgData.Map, m), open ? LgUi.Paper : LgUi.Dim, 17, true, 130);
+            LgArt.Monster(LgData.MonShape[m * 4 + 3], this.MonCol(m * 4 + 3), x + 48, y + 74, 0.39, this.time + m, 0, 0, false, mc);
+            TL(x + 96, y + 18, LgData.T("map", LgData.Map, m), open ? LgUi.Paper : LgUi.Dim, 16, true, 134);
             string req = LgGame.ReqText(LgData.MapRb[m], LgData.MapLv[m]);
-            TR(x + w - 12, y + 20, open ? Tr.F("hunt.monlv", "怪物 {0} 级", LgData.I(LgData.MonLv(m, 0)) + "-" + LgData.I(LgData.MonLv(m, 3))) : Tr.F("toast.needlv", "需要 {0}", req), open ? LgUi.Dim : LgUi.Red, 12, false, 120);
-            WrapN(x + 100, y + 34, w - 112, LgData.T("mapdesc", LgData.MapDesc, m), 0xFFB8AC98, 12, 2);
-            TL(x + 100, y + 78, Tr.F("maps.boss", "首领：{0}", LgData.MonBase(m * 4 + 3)), 0xFFFF9A7A, 12, false, 180);
-            if (on) { G.TextR(x + w - 12, y + 78, Tr.T("maps.here", "挂机中"), LgUi.Green, 12, true); }
+            TR(x + w - 12, y + 18, open ? Tr.F("hunt.monlv", "怪物 {0} 级", LgData.I(LgData.MonLv(m, 0)) + "-" + LgData.I(LgData.MonLv(m, 3))) : Tr.F("toast.needlv", "需要 {0}", req), open ? LgUi.Dim : LgUi.Red, 11.5, false, 122);
+            WrapN(x + 96, y + 31, w - 108, LgData.T("mapdesc", LgData.MapDesc, m), 0xFFB8AC98, 11.5, 2);
+            TL(x + 96, y + 73, Tr.F("maps.boss", "首领：{0}", LgData.MonBase(m * 4 + 3)) + (g.mbFirst[m] ? " ✓" : ""), 0xFFFF9A7A, 11.5, false, 190);
+            if (on) { G.TextR(x + w - 12, y + 73, Tr.T("maps.here", "挂机中"), LgUi.Green, 11.5, true); }
             if (hov && Ui.Click(x, y, w, h)) { g.GoMap(m); this.Go(0); Sfx.Stamp(); }
         }
     }

@@ -500,7 +500,7 @@ public partial class LgApp {
 
     void PageCodex() {
         LgGame g = this.g;
-        LgUi.Header(CX + 10, CY + 8, CW - 20, Tr.F("codex.head2", "图鉴 · 神兵 {0}（木桶 +{1}）· 怪物 {2}", LgData.I(g.CodexCount()) + "/120", LgData.Pct(g.CodexBarrelBonus()), LgData.I(g.MonCodexCount()) + "/40"));
+        LgUi.Header(CX + 10, CY + 8, CW - 20, Tr.F("codex.head2", "图鉴 · 神兵 {0}（木桶 +{1}）· 怪物 {2}", LgData.I(g.CodexCount()) + "/120", LgData.Pct(g.CodexBarrelBonus()), LgData.I(g.MonCodexCount()) + "/" + LgData.I(LgData.MonCount)));
         if (LgUi.Tab(CX + 14, CY + 46, 118, 26, Tr.T("codex.gear", "神兵图鉴"), this.codexTab == 0)) { this.codexTab = 0; Sfx.Tick(); }
         if (LgUi.Tab(CX + 138, CY + 46, 118, 26, Tr.T("codex.mon", "怪物图鉴"), this.codexTab == 1)) { this.codexTab = 1; Sfx.Tick(); }
         if (LgUi.Tab(CX + 262, CY + 46, 118, 26, Tr.T("codex.atlas", "圣灵图谱"), this.codexTab == 2)) { this.codexTab = 2; Sfx.Tick(); }
@@ -530,13 +530,18 @@ public partial class LgApp {
                 }
             }
         } else {
-            for (int i = 0; i < 40; i = i + 1) {
-                double x = CX + 14 + (i % 8) * 91; double y = CY + 82 + (i / 8) * 94;
+            if (LgUi.Btn(CX + CW - 234, CY + 45, 106, 26, "凡尘 40 怪", this.codexMonPage != 0)) { this.codexMonPage = 0; Sfx.Tick(); }
+            if (LgUi.Btn(CX + CW - 122, CY + 45, 106, 26, "仙魔 40 怪", this.codexMonPage != 1)) { this.codexMonPage = 1; Sfx.Tick(); }
+            int mBase = this.codexMonPage * 10;
+            for (int j = 0; j < 40; j = j + 1) {
+                int mi = LgData.MapOrder[mBase + (j / 4)];
+                int i = mi * 4 + (j % 4);
+                double x = CX + 14 + (j % 8) * 91; double y = CY + 82 + (j / 8) * 94;
                 int n = g.monKills[i];
                 bool on = n >= 200;
                 G.RRect(x, y, 86, 88, 4, on ? 0xFF2A1E12 : 0xFF120D0A);
                 G.RStroke(x, y, 86, 88, 4, on ? 0xFFB08A3A : 0xFF3A2C20, 1);
-                if (n > 0) { LgArt.Monster(LgData.MonShape[i], this.MonCol(i), x + 43, y + 56, 0.36, this.time + i, 0, 0, i % 4 == 3, LgData.MapColor[i / 4]); }
+                if (n > 0) { LgArt.Monster(LgData.MonShape[i], this.MonCol(i), x + 43, y + 56, 0.36, this.time + i, 0, 0, i % 4 == 3, LgData.MapColor[mi]); }
                 else { G.TextC(x + 43, y + 36, "?", 0xFF4A3C30, 22, true); }
                 G.TextC(x + 43, y + 66, n > 0 ? LgData.MonBase(i) : Tr.T("codex.unknown", "未发现"), n > 0 ? LgUi.Paper : 0xFF5A4E44, Tr.Fit(n > 0 ? LgData.MonBase(i) : Tr.T("codex.unknown", "未发现"), 82, 11, 8), true);
                 LgUi.Bar(x + 8, y + 78, 70, 5, n / 200.0, 0xFF8A6A1A, 0xFFFFD86A);
