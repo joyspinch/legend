@@ -1,0 +1,122 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Game.Kit;
+
+// 赤焰远征 · 加密内嵌资源包（assets.pak）按需解密加载器
+// 兼容打包单文件（--embed build/assets.pak=assets.pak）与开发期松散资源回退。
+public class LgAssetPack {
+    const long MasterKey = 0x5A3F9C1E84B27D65L;
+    const long IndexKey = 0x7A4E91C35B2D8F17L;
+
+    static bool inited;
+    static bool hasPack;
+    static byte[] pakBytes;
+    static Dictionary<string, int> offMap;
+    static Dictionary<string, int> lenMap;
+    static Dictionary<string, int> saltMap;
+    static Dictionary<string, string> loadedKeys;
+
+    static long NextSm64(long[] st) {
+        unchecked {
+            long s = st[0] + (-7046029254386353131L); // 0x9E3779B97F4A7C15
+            st[0] = s;
+            long z = s;
+            z = (z ^ (long)((ulong)z >> 30)) * (-4658895280553007687L); // 0xBF58476D1CE4E5B9
+            z = (z ^ (long)((ulong)z >> 27)) * (-7723592293110705685L); // 0x94D049BB133111EB
+            return z ^ (long)((ulong)z >> 31);
+        }
+    }
+
+    static byte[] DecryptSlice(byte[] src, int offset, int length, long seed) {
+        byte[] dst = new byte[length];
+        long[] st = new long[] { seed };
+        int i = 0;
+        unchecked {
+            while (i < length) {
+                long rnd = LgAssetPack.NextSm64(st);
+                for (int b = 0; b < 8 && i < length; b = b + 1) {
+                    int k = (int)((ulong)rnd >> (b * 8)) & 255;
+                    dst[i] = (byte)((src[offset + i] & 255) ^ k);
+                    i = i + 1;
+                }
+            }
+        }
+        return dst;
+    }
+
+    static int U16(byte[] b, int o) {
+        return (b[o] & 255) | ((b[o + 1] & 255) << 8);
+    }
+    static int U32(byte[] b, int o) {
+        return (b[o] & 255) | ((b[o + 1] & 255) << 8) | ((b[o + 2] & 255) << 16) | ((b[o + 3] & 255) << 24);
+    }
+
+    static void Init() {
+        if (inited) { return; }
+        inited = true;
+        offMap = new Dictionary<string, int>();
+        lenMap = new Dictionary<string, int>();
+        saltMap = new Dictionary<string, int>();
+        loadedKeys = new Dictionary<string, string>();
+        if (!File.EmbedExists("assets.pak")) { return; }
+        byte[] raw = File.ReadAllBytes("assets.pak");
+        if (raw == null || raw.Length < 12) { return; }
+        if (raw[0] != 0x4C || raw[1] != 0x50 || raw[2] != 0x41 || raw[3] != 0x4B) { return; }
+        int count = LgAssetPack.U32(raw, 4);
+        int idxLen = LgAssetPack.U32(raw, 8);
+        if (count <= 0 || idxLen <= 0 || 12 + idxLen > raw.Length) { return; }
+        long idxSeed;
+        unchecked { idxSeed = IndexKey ^ ((long)count * 0x9E3779B1L); }
+        byte[] idx = LgAssetPack.DecryptSlice(raw, 12, idxLen, idxSeed);
+        int pos = 0;
+        for (int i = 0; i < count; i = i + 1) {
+            if (pos + 2 > idx.Length) { return; }
+            int plen = LgAssetPack.U16(idx, pos);
+            pos = pos + 2;
+            if (pos + plen + 12 > idx.Length) { return; }
+            string path = "";
+            for (int j = 0; j < plen; j = j + 1) { path = path + (char)(idx[pos + j] & 255); }
+            pos = pos + plen;
+            int doff = LgAssetPack.U32(idx, pos);
+            int dlen = LgAssetPack.U32(idx, pos + 4);
+            int salt = LgAssetPack.U32(idx, pos + 8);
+            pos = pos + 12;
+            if (doff >= 12 && dlen > 0 && doff + dlen <= raw.Length) {
+                offMap[path] = doff;
+                lenMap[path] = dlen;
+                saltMap[path] = salt;
+            }
+        }
+        pakBytes = raw;
+        hasPack = true;
+    }
+
+    public static string Resolve(Canvas c, string path) {
+        if (!inited) { LgAssetPack.Init(); }
+        if (hasPack) {
+            if (loadedKeys.ContainsKey(path)) { return loadedKeys[path]; }
+            if (offMap.ContainsKey(path)) {
+                int doff = offMap[path];
+                int dlen = lenMap[path];
+                int salt = saltMap[path];
+                long seed;
+                unchecked {
+                    long s32 = (long)salt & 0xFFFFFFFFL;
+                    long l32 = (long)dlen & 0xFFFFFFFFL;
+                    seed = MasterKey ^ (s32 << 32) ^ l32;
+                }
+                byte[] imgBytes = LgAssetPack.DecryptSlice(pakBytes, doff, dlen, seed);
+                string memKey = "mem:lp:" + path;
+                int w = Canvas.ImageWidth(memKey);
+                if (w <= 0) { w = Canvas.ImageLoadMem(memKey, imgBytes, imgBytes.Length); }
+                if (w > 0) {
+                    loadedKeys[path] = memKey;
+                    return memKey;
+                }
+            }
+        }
+        return CDraw.TryBlitSource(c, path);
+    }
+}

@@ -1,0 +1,213 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Kit;
+
+public partial class LgApp {
+    // 人物装备栏 12 格的位置（相对 x0,y0）
+    double EqX(int s) { int[] c = new int[] { 0, 0, 0, 3, 0, 3, 0, 3, 3, 3, 1, 2 }; return c[s] * 58; }
+    double EqY(int s) { int[] r = new int[] { 0, 1, 2, 0, 3, 3, 4, 4, 1, 2, 4, 4 }; return r[s] * 58 + (s == 10 || s == 11 ? 12 : 0); }
+
+    void EquipDoll(double x0, double y0) {
+        LgGame g = this.g;
+        LgUi.Inset(x0 - 8, y0 - 8, 4 * 58 + 12, 5 * 58 + 28);
+        G.Glow(x0 + 116, y0 + 120, 80, LgData.ClsColor[g.cls], 40);
+        LgArt.Hero(g.cls, x0 + 116, y0 + 210, 1.05, this.time, 0, 0, false, false);
+        for (int s = 0; s < 12; s = s + 1) {
+            double cx = x0 + this.EqX(s) + 22; double cy = y0 + this.EqY(s) + 22;
+            LgItem it = g.equip[s];
+            if (it != null) {
+                LgArt.ItemIcon(s, it.rar, it.cls, cx, cy, 1.0, this.time);
+                if (g.slotEnh[s] > 0) { G.TextR(cx + 19, cy + 13, "+" + LgData.I(g.slotEnh[s]), 0xFFFFE07A, 10, true); }
+                if (Ui.Hit(cx - 20, cy - 20, 40, 40)) { this.tipItem = it; this.tipX = cx + 24; this.tipY = cy - 20; this.tipCompare = false; if (Ui.rclicked) { Ui.rclicked = false; g.Unequip(s); } }
+            } else {
+                LgArt.SlotEmpty(cx - 20, cy - 20, 40, 40);
+                string nm = LgData.T("slot", LgData.Slot, s);
+                G.TextC(cx, cy, nm.Length > 6 ? nm.Substring(3) : nm, 0xFF706052, 11, true);
+                if (g.slotEnh[s] > 0) { G.TextR(cx + 19, cy + 13, "+" + LgData.I(g.slotEnh[s]), 0xFFFFE07A, 10, true); }
+            }
+        }
+    }
+
+    bool FilterMatch(LgItem it, bool wh, int rarF, int catF) {
+        if (rarF >= 0 && it.rar != rarF) { return false; }
+        if (catF == 1 && it.slot != 0) { return false; }
+        if (catF == 2 && (it.slot < 1 || it.slot > 3) && it.slot != 8 && it.slot != 9) { return false; }
+        if (catF == 3 && (it.slot < 4 || it.slot > 7) && it.slot < 10) { return false; }
+        if (catF == 4) {
+            if (wh) { if (!it.locked) { return false; } }
+            else { if (!this.g.IsUpgrade(it)) { return false; } }
+        }
+        return true;
+    }
+    bool Pill(double x, double y, double w, double h, string txt, bool on, int col) {
+        bool hov = Ui.Hit(x, y, w, h);
+        G.RRect(x, y, w, h, 4, on ? G.Lerp(col, 0xFF281C12, 0.65) : (hov ? 0xFF2A1E15 : 0xFF140E0A));
+        G.RStroke(x, y, w, h, 4, on ? col : (hov ? 0xFF8A6A3A : 0xFF3E2F22), on ? 1.4 : 1.0);
+        TC(x + w / 2, y + h / 2, txt, on ? 0xFFFFF4DC : (hov ? col : G.Lerp(col, LgUi.Dim, 0.45)), 11, on, w - 6);
+        if (hov && Ui.clicked) { Ui.clicked = false; Sfx.Tick(); return true; }
+        return false;
+    }
+
+    void PageBag(bool wh) {
+        LgGame g = this.g;
+        List<LgItem> list = wh ? g.wh : g.bag;
+        LgUi.Header(CX + 10, CY + 8, CW - 20, wh ? Tr.F("bag.whhead", "仓库（{0}）· 点击取回背包", LgData.I(g.wh.Count) + "/80") : Tr.F("bag.head", "背包（{0}）· 左键选中 · 右键快速穿戴", LgData.I(g.bag.Count) + "/80"));
+        this.EquipDoll(CX + 24, CY + 56);
+        double gx = CX + 270; double gy = CY + 88; double cs = 46;
+        // 双维过滤栏：稀有度 + 部位/状态
+        int rarF = wh ? this.whRarF : this.bagRarF;
+        int catF = wh ? this.whCatF : this.bagCatF;
+        double fy1 = CY + 42;
+        if (this.Pill(gx, fy1, 56, 20, Tr.T("bag.f.all", "全部"), rarF == -1, LgUi.Gold)) { rarF = -1; }
+        for (int r = 0; r < 6; r = r + 1) {
+            if (this.Pill(gx + 60 + r * 66, fy1, 62, 20, LgData.T("rar", LgData.Rar, r), rarF == r, LgData.RarColor[r])) { rarF = r; }
+        }
+        double fy2 = CY + 65;
+        string[] cats = new string[] { Tr.T("bag.f.all", "全部"), Tr.T("bag.f.wep", "武器"), Tr.T("bag.f.arm", "防具"), Tr.T("bag.f.acc", "饰品"), wh ? Tr.T("bag.f.lock", "已锁定") : Tr.T("bag.f.upg", "仅可提升") };
+        int[] catCols = new int[] { LgUi.Gold, 0xFFFFB27A, 0xFF9ACBFF, 0xFFC09AFF, wh ? 0xFFFFD04A : LgUi.Green };
+        double cxp = gx;
+        for (int c = 0; c < 5; c = c + 1) {
+            double pw = c == 4 ? 86 : 62;
+            if (this.Pill(cxp, fy2, pw, 20, cats[c], catF == c, catCols[c])) { catF = c; }
+            cxp = cxp + pw + 4;
+        }
+        if (wh) { this.whRarF = rarF; this.whCatF = catF; } else { this.bagRarF = rarF; this.bagCatF = catF; }
+        List<int> vis = new List<int>();
+        for (int i = 0; i < list.Count; i = i + 1) {
+            if (this.FilterMatch(list[i], wh, rarF, catF)) { vis.Add(i); }
+        }
+        TR(gx + 10 * cs - 2, fy2 + 10, Tr.F("bag.f.shown", "筛选 {0}/{1}", LgData.I(vis.Count), LgData.I(list.Count)), LgUi.Dim, 11, false, 110);
+        for (int cell = 0; cell < 80; cell = cell + 1) {
+            double x = gx + (cell % 10) * cs; double y = gy + (cell / 10) * cs;
+            LgArt.SlotEmpty(x + 2, y + 2, cs - 4, cs - 4);
+            if (cell >= vis.Count) { continue; }
+            int idx = vis[cell];
+            LgItem it = list[idx];
+            LgArt.ItemIcon(it.slot, it.rar, it.cls, x + cs / 2, y + cs / 2, 0.95, this.time + cell * 0.1);
+            if (it.enh > 0) { G.TextR(x + cs - 4, y + cs - 8, "+" + LgData.I(it.enh), 0xFFFFE07A, 10, true); }
+            if (!wh && g.IsUpgrade(it)) { LgArt.Tri(x + cs - 14, y + 14, x + cs - 4, y + 14, x + cs - 9, y + 5, LgUi.Green); }
+            if (it.locked) { G.RRect(x + 4, y + 4, 9, 9, 2, 0xFFB08A3A); }
+            if (it.isNew) { G.Circle(x + 8, y + 8, 3, 0xFFFF5A3A); }
+            bool sel = wh ? this.selWh == idx : this.sel == idx;
+            bool hov = Ui.Hit(x, y, cs, cs);
+            if (sel) { G.RStroke(x + 1, y + 1, cs - 2, cs - 2, 5, 0xFFFFFFFF, 2); }
+            else if (hov) { G.RStroke(x + 1, y + 1, cs - 2, cs - 2, 5, 0xB8FFE296, 1.4); }
+            if (hov) {
+                this.tipItem = it; this.tipX = x + cs; this.tipY = y; this.tipCompare = true;
+                if (Ui.clicked) {
+                    Ui.clicked = false; it.isNew = false;
+                    if (wh) { this.selWh = idx; Sfx.Tick(); }
+                    else if (this.lastBagClickIdx == idx && this.time - this.lastBagClickT < 0.38) {
+                        this.lastBagClickIdx = -1; g.Equip(idx); this.sel = -1; Sfx.Stamp(); return;
+                    } else {
+                        this.sel = idx; this.lastBagClickIdx = idx; this.lastBagClickT = this.time; Sfx.Tick();
+                    }
+                }
+                if (Ui.rclicked && !wh) { Ui.rclicked = false; g.Equip(idx); this.sel = -1; Sfx.Stamp(); return; }
+            }
+        }
+        double by = CY + CH - 72;
+        if (wh) {
+            if (LgUi.Btn(gx, by, 120, 30, Tr.T("bag.takeout", "取回背包"), this.selWh >= 0 && this.selWh < g.wh.Count && g.bag.Count < 80)) { LgItem it = g.wh[this.selWh]; g.wh.RemoveAt(this.selWh); g.bag.Add(it); this.selWh = -1; }
+            if (LgUi.Btn(gx + 128, by, 180, 30, Tr.T("bag.storeall", "全部存入（非装备更优）"), g.bag.Count > 0)) {
+                int i = 0;
+                while (i < g.bag.Count && g.wh.Count < 80) { if (!g.IsUpgrade(g.bag[i])) { g.wh.Add(g.bag[i]); g.bag.RemoveAt(i); } else { i = i + 1; } }
+            }
+            return;
+        }
+        bool has = this.sel >= 0 && this.sel < g.bag.Count;
+        bool selLocked = false;
+        if (has) { selLocked = g.bag[this.sel].locked; }
+        if (LgUi.BtnC(gx, by, 86, 30, Tr.T("bag.equip", "穿戴"), has, 2)) {
+            if (this.sel >= 0 && this.sel < g.bag.Count) { g.Equip(this.sel); }
+            this.sel = -1; has = false; selLocked = false; Sfx.Stamp();
+        }
+        if (LgUi.Btn(gx + 92, by, 86, 30, selLocked ? Tr.T("bag.unlock", "解锁") : Tr.T("bag.lock", "加锁"), has)) {
+            if (this.sel >= 0 && this.sel < g.bag.Count) { g.bag[this.sel].locked = !g.bag[this.sel].locked; selLocked = g.bag[this.sel].locked; }
+        }
+        if (LgUi.Btn(gx + 184, by, 86, 30, Tr.T("bag.store", "存入仓库"), has && g.wh.Count < 80)) {
+            if (this.sel >= 0 && this.sel < g.bag.Count) { g.wh.Add(g.bag[this.sel]); g.bag.RemoveAt(this.sel); }
+            this.sel = -1; has = false; selLocked = false;
+        }
+        if (LgUi.BtnC(gx + 276, by, 86, 30, LgData.T("navb", NavBot, 3), has && !selLocked, 1)) {
+            if (this.sel >= 0 && this.sel < g.bag.Count) { g.RecycleItem(g.bag[this.sel]); g.bag.RemoveAt(this.sel); }
+            this.sel = -1; has = false; selLocked = false; Sfx.Coin();
+        }
+        if (LgUi.Btn(gx + 368, by, 92, 30, Tr.T("bag.sort", "整理"), true)) { g.SortBag(); this.sel = -1; has = false; selLocked = false; }
+        if (LgUi.BtnC(gx, by + 36, 224, 30, Tr.T("bag.autoequip", "一键穿戴更好装备"), g.UpgradeCount() > 0, 2)) { int n = g.AutoEquip(); this.Toast(Tr.F("bag.equipped", "换上 {0} 件更好的装备", LgData.I(n))); this.fx.Burst(CX + 140, CY + 200, 30, LgUi.Green, 240, 3); Sfx.Win(); this.sel = -1; has = false; selLocked = false; }
+        if (LgUi.Btn(gx + 236, by + 36, 224, 30, Tr.T("bag.recycle2", "回收精良及以下"), g.bag.Count > 0)) { int n = g.RecycleBag(2); this.Toast(Tr.F("bag.recycled", "回收 {0} 件装备", LgData.I(n))); Sfx.Coin(); this.sel = -1; has = false; selLocked = false; }
+    }
+
+    // 物品提示框（支持与当前已装备同部位双卡并排对比）
+    void ItemTip(LgItem it, double x, double y, bool cmp) {
+        LgGame g = this.g;
+        double w = 250; double w2 = 236; double gap = 6;
+        int ts = g.TargetSlot(it);
+        LgItem cur = null;
+        if (cmp && g.showCompareTip) { cur = g.equip[ts]; if (cur == it) { cur = null; } }
+        int se = (ts >= 0 && ts < LgData.Slots) ? g.slotEnh[ts] : 0;
+        bool showSlotEnh = se > 0 && (it.cls == g.cls || (it.slot != 0 && it.slot != 2));
+        List<string> ln = new List<string>(); List<int> lc = new List<int>();
+        this.TipStats(it, ln, lc, cur);
+        List<string> ln2 = new List<string>(); List<int> lc2 = new List<int>();
+        if (cur != null) { this.TipStats(cur, ln2, lc2, null); }
+        double h = 72 + ln.Count * 18 + (showSlotEnh ? 18 : 0) + (cmp ? 24 : 0);
+        double h2 = cur != null ? 90 + ln2.Count * 18 : 0;
+        double maxH = Math.Max(h, h2);
+        double totalW = cur != null ? w + gap + w2 : w;
+        if (x + totalW > 1272) { x = x - totalW - 56; }
+        if (x < 8) { x = 8; }
+        if (x + totalW > 1272) { x = 1272 - totalW; }
+        if (y + maxH > 712) { y = 712 - maxH; }
+        if (y < 4) { y = 4; }
+        int rc = LgData.RarColor[it.rar];
+        G.Shadow(x, y + 5, w, h, 6, 16, 0xD8000000);
+        G.RGrad(x, y, w, h, 6, 0xFA1B130E, 0xFA0C0806);
+        G.RGrad(x + 1, y + 1, w - 2, 32, 5, G.Lerp(rc, 0xFF1A120D, 0.72), 0x00120C09);
+        G.RStroke(x, y, w, h, 6, G.A(rc, 0.92), 1.6);
+        G.RStroke(x + 2.5, y + 2.5, w - 5, h - 5, 4, 0x36F0C060, 0.8);
+        TL(x + 12, y + 18, it.FullName(), rc, 15, true, w - 24);
+        TL(x + 12, y + 38, LgData.T("rar", LgData.Rar, it.rar) + " · " + LgData.SlotShort(it.slot) + " · " + Tr.F("item.il", "物等 {0}", LgData.I(it.il)) + " · " + Tr.F("item.coef", "系数 {0}", LgData.I(it.coef) + "%"), LgUi.Dim, 11, false, w - 24);
+        if (it.cls != g.cls && (it.slot == 0 || it.slot == 2)) { G.TextR(x + w - 10, y + 52, Tr.F("item.clsonly", "{0}专用", LgData.T("cls", LgData.Cls, it.cls)), LgUi.Red, 11, true); }
+        double sy = y + 60;
+        for (int i = 0; i < ln.Count; i = i + 1) { TL(x + 12, sy + i * 18, ln[i], lc[i], 13, false, w - 24); }
+        sy = sy + ln.Count * 18;
+        if (showSlotEnh) { TL(x + 12, sy + 2, Tr.F("item.slotenh", "该部位永久强化 +{0}（换装保留）", LgData.I(se)), 0xFF7AD8FF, 11, true, w - 24); sy = sy + 18; }
+        TL(x + 12, sy + 2, Tr.F("item.score", "评分 {0}  回收 {1} 金", LgData.N(it.Score()), LgData.N(it.RecycleGold())), LgUi.Dim, 11, false, w - 24);
+        if (cmp) {
+            double d = g.Gain(it);
+            TL(x + 12, y + h - 12, d > 0 ? Tr.F("item.better", "▲ 比身上装备好（评分 +{0}）", LgData.N(d)) : (d < 0 && cur != null ? Tr.T("item.worse", "▼ 不如身上装备") : Tr.T("item.emptyslot", "身上该部位为空")), d > 0 ? LgUi.Green : LgUi.Red, 12, true, w - 24);
+        }
+        // 右侧并排绘制当前已装备卡片
+        if (cur != null) {
+            double x2 = x + w + gap;
+            int rc2 = LgData.RarColor[cur.rar];
+            G.Shadow(x2, y + 5, w2, h2, 6, 14, 0xC8000000);
+            G.RGrad(x2, y, w2, h2, 6, 0xF516110D, 0xF50A0705);
+            G.RGrad(x2 + 1, y + 1, w2 - 2, 22, 5, 0xFF3A2814, 0x0016110D);
+            G.RStroke(x2, y, w2, h2, 6, 0xFF8A6838, 1.3);
+            TL(x2 + 12, y + 13, Tr.T("item.equipped", "当前已装备"), LgUi.Gold, 11, true, w2 - 24);
+            TL(x2 + 12, y + 34, cur.FullName(), rc2, 14, true, w2 - 24);
+            TL(x2 + 12, y + 52, LgData.T("rar", LgData.Rar, cur.rar) + " · " + LgData.SlotShort(cur.slot) + " · " + Tr.F("item.il", "物等 {0}", LgData.I(cur.il)) + " · " + Tr.F("item.coef", "系数 {0}", LgData.I(cur.coef) + "%"), LgUi.Dim, 10.5, false, w2 - 24);
+            for (int i = 0; i < ln2.Count; i = i + 1) { TL(x2 + 12, y + 72 + i * 18, ln2[i], lc2[i], 12.5, false, w2 - 24); }
+            TL(x2 + 12, y + h2 - 12, Tr.F("item.score", "评分 {0}  回收 {1} 金", LgData.N(cur.Score()), LgData.N(cur.RecycleGold())), LgUi.Dim, 11, false, w2 - 24);
+        }
+    }
+    void TipStats(LgItem it, List<string> ln, List<int> lc, LgItem cur) {
+        string st = LgData.T("clsstat", LgData.ClsStat, it.cls);
+        if (it.MainMax() > 0) { ln.Add(st + " " + LgData.Rng2(it.MainMin(), it.MainMax()) + this.Delta(it.MainMax(), cur == null ? 0 : cur.MainMax())); lc.Add(this.DeltaCol(0xFFFFC07A, it.MainMax(), cur == null ? 0 : cur.MainMax())); }
+        if (it.DefMax() > 0) { ln.Add(Tr.T("stat.def", "防御") + " " + LgData.Rng2(it.DefMin(), it.DefMax()) + this.Delta(it.DefMax(), cur == null ? 0 : cur.DefMax())); lc.Add(this.DeltaCol(0xFF9ACBFF, it.DefMax(), cur == null ? 0 : cur.DefMax())); }
+        if (it.MdefMax() > 0) { ln.Add(Tr.T("stat.mdef", "魔防") + " " + LgData.Rng2(it.MdefMin(), it.MdefMax()) + this.Delta(it.MdefMax(), cur == null ? 0 : cur.MdefMax())); lc.Add(this.DeltaCol(0xFFC09AFF, it.MdefMax(), cur == null ? 0 : cur.MdefMax())); }
+        if (it.Hp() > 0) { ln.Add(Tr.T("stat.hp", "生命") + " +" + LgData.N(it.Hp()) + this.Delta(it.Hp(), cur == null ? 0 : cur.Hp())); lc.Add(this.DeltaCol(0xFFFF8A7A, it.Hp(), cur == null ? 0 : cur.Hp())); }
+        if (it.Luck() > 0) { ln.Add(Tr.T("stat.luck", "幸运") + " +" + LgData.N(it.Luck())); lc.Add(LgUi.Green); }
+        if (it.Crit() > 0) { ln.Add(Tr.T("stat.crit", "暴击") + " +" + LgData.Pct(it.Crit())); lc.Add(0xFFFFE07A); }
+        if (it.talent > 0 && it.talent < LgData.ItemTalent.Length) {
+            ln.Add(Tr.F("item.talent", "天赋：{0}", LgData.T("talent", LgData.ItemTalent, it.talent)));
+            lc.Add(0xFFFFB27A);
+        }
+    }
+    string Delta(double a, double b) { if (b <= 0 || Math.Abs(a - b) < 0.5) { return ""; } return a > b ? "  ▲+" + LgData.N(a - b) : "  ▼-" + LgData.N(b - a); }
+    int DeltaCol(int baseCol, double a, double b) { if (b <= 0 || Math.Abs(a - b) < 0.5) { return baseCol; } return a > b ? LgUi.Green : 0xFFFF8A7A; }
+
+}

@@ -5,7 +5,7 @@
 """
 import re, sys, os, glob
 
-# (文件, 数组名, 键前缀, 访问写法列表)
+# (文件名, 数组名, 键前缀, 访问写法列表) — 按文件名在 client/src 下递归查找
 TABLES = [
     ('LgData.zan', 'Cls', 'cls', ['LgData.Cls']),
     ('LgData.zan', 'ClsStat', 'clsstat', ['LgData.ClsStat']),
@@ -21,8 +21,24 @@ TABLES = [
     ('LgData.zan', 'Rar', 'rar', ['LgData.Rar']),
     ('LgData.zan', 'Skill', 'skill', ['LgData.Skill']),
     ('LgData.zan', 'SkillDesc', 'skilldesc', ['LgData.SkillDesc']),
+    ('LgData.zan', 'SkillRuneA', 'skruna', ['LgData.SkillRuneA']),
+    ('LgData.zan', 'SkillRuneB', 'skrunb', ['LgData.SkillRuneB']),
+    ('LgData.zan', 'ItemTalent', 'talent', ['LgData.ItemTalent']),
+    ('LgData.zan', 'RuneName', 'rune', ['LgData.RuneName']),
+    ('LgData.zan', 'DragonForm', 'dform', ['LgData.DragonForm']),
+    ('LgData.zan', 'DragonAttrName', 'dattr', ['LgData.DragonAttrName']),
+    ('LgData.zan', 'WuxingName', 'wx', ['LgData.WuxingName']),
+    ('LgData.zan', 'WuxingStat', 'wxstat', ['LgData.WuxingStat']),
+    ('LgData.zan', 'NobleName', 'noble', ['LgData.NobleName']),
+    ('LgData.zan', 'AtlasName', 'atlas', ['LgData.AtlasName']),
+    ('LgData.zan', 'RankTitle', 'rtitle', ['LgData.RankTitle']),
+    ('LgData.zan', 'Realm', 'realm', ['LgData.Realm']),
     ('LgData.zan', 'Gem', 'gem', ['LgData.Gem']),
     ('LgData.zan', 'GemStat', 'gemstat', ['LgData.GemStat']),
+    ('LgData.zan', 'GemMut', 'gemmut', ['LgData.GemMut']),
+    ('LgData.zan', 'BookName', 'book', ['LgData.BookName']),
+    ('LgData.zan', 'BookDesc', 'bookdesc', ['LgData.BookDesc']),
+    ('LgData.zan', 'RecycleMode', 'recmode', ['LgData.RecycleMode']),
     ('LgData.zan', 'Lair', 'lair', ['LgData.Lair']),
     ('LgData.zan', 'Title', 'title', ['LgData.Title']),
     ('LgData.zan', 'TitleCond', 'titlecond', ['LgData.TitleCond']),
@@ -30,6 +46,7 @@ TABLES = [
     ('LgData.zan', 'NameA', 'namea', ['LgData.NameA']),
     ('LgData.zan', 'NameB', 'nameb', ['LgData.NameB']),
     ('LgData.zan', 'Guild', 'guild', ['LgData.Guild']),
+    ('LgData.zan', 'BankName', 'bank', ['LgData.BankName']),
     ('LgSys.zan', 'Talk', 'talk', ['this.Talk', 'g.Talk']),
     ('LgSys.zan', 'EscName', 'cart', ['this.EscName', 'g.EscName']),
     ('LgSys.zan', 'GSkill', 'gskill', ['this.GSkill', 'g.GSkill']),
@@ -39,13 +56,19 @@ TABLES = [
     ('LgApp.zan', 'NavTop', 'nav', ['NavTop']),
     ('LgApp.zan', 'NavTop2', 'nav2', ['NavTop2']),
     ('LgApp.zan', 'NavBot', 'navb', ['NavBot']),
-    ('LgPages3.zan', 'QT', 'guide', ['QT']),
+    ('LgPageUtility.zan', 'QT', 'guide', ['QT']),
 ]
+
+def find_file(src, fn):
+    hits = glob.glob(os.path.join(src, '**', fn), recursive=True)
+    if not hits:
+        raise SystemExit('file not found: ' + fn)
+    return hits[0]
 
 def arrays(src):
     out = []
     for fn, name, pre, _ in TABLES:
-        text = open(os.path.join(src, fn), encoding='utf-8').read()
+        text = open(find_file(src, fn), encoding='utf-8').read()
         m = re.search(r'string\[\]\s+' + name + r'\s*=\s*new string\[\]\s*\{(.*?)\};', text, re.S)
         if not m:
             raise SystemExit('array not found: ' + name)
@@ -66,7 +89,7 @@ def gen(src):
     print('LgTrData.zan written')
 
 def rewrite(src):
-    for path in glob.glob(os.path.join(src, '*.zan')):
+    for path in glob.glob(os.path.join(src, '**', '*.zan'), recursive=True):
         if path.endswith('LgTrData.zan') or path.endswith('LangData.zan'):
             continue
         s = open(path, encoding='utf-8').read()
@@ -78,7 +101,6 @@ def rewrite(src):
                     m = pat.search(s)
                     if not m:
                         break
-                    # 匹配括号
                     i = m.end(); depth = 1
                     while depth:
                         if s[i] == '[': depth += 1

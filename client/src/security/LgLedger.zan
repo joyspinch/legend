@@ -1,0 +1,86 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Collections.Generic;
+using Kit;
+
+// 外部单调事务影子账本（反 S/L 回档）：独立存放于系统隐藏路径，记录 3 槽最新 epoch 与摘要。
+public class LgLedger {
+    string path;
+    public long[] epoch;
+    public string[] digest;
+
+    public LgLedger(string app) {
+        this.epoch = new long[3];
+        this.digest = new string[] { "", "", "" };
+        string dir = "";
+#if WINDOWS
+        dir = Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? "";
+        if (dir == "") { dir = Environment.GetEnvironmentVariable("APPDATA") ?? Path.GetTempPath(); }
+#elif MACOS
+        string home = Environment.GetEnvironmentVariable("HOME") ?? Path.GetTempPath();
+        dir = Path.Combine(Path.Combine(home, "Library"), "Application Support");
+#else
+        string home = Environment.GetEnvironmentVariable("HOME") ?? Path.GetTempPath();
+        dir = Path.Combine(Path.Combine(home, ".local"), "share");
+#endif
+        if (!Directory.Exists(dir)) { Directory.CreateDirectoryRecursive(dir); }
+        this.path = Path.Combine(dir, "." + app + "_ledger");
+        this.Load();
+    }
+
+    public void Load() {
+        for (int i = 0; i < 3; i = i + 1) { this.epoch[i] = 0; this.digest[i] = ""; }
+        if (!File.Exists(this.path)) { return; }
+        try {
+            string raw = File.ReadAllText(this.path);
+            if (raw == null || raw.Trim() == "") { return; }
+            string dec = LgVault.DecodeHw(raw.Trim());
+            if (dec == null) { return; }
+            List<string> lines = dec.Split('\n');
+            for (int i = 0; i < lines.Count; i = i + 1) {
+                string ln = lines[i].Trim();
+                int eq = ln.IndexOf("=");
+                if (eq <= 0) { continue; }
+                string k = ln.Substring(0, eq);
+                string v = ln.Substring(eq + 1);
+                for (int s = 0; s < 3; s = s + 1) {
+                    if (k == "e" + Convert.ToString(s)) { this.epoch[s] = Convert.ToInt64(v); }
+                    else if (k == "d" + Convert.ToString(s)) { this.digest[s] = v; }
+                }
+            }
+        } catch (Exception e) { }
+    }
+
+    public void Record(int slot, long ep, string dg) {
+        if (slot < 0 || slot >= 3) { return; }
+        if (ep > this.epoch[slot]) { this.epoch[slot] = ep; }
+        this.digest[slot] = dg;
+        this.Flush();
+    }
+
+    public void ClearSlot(int slot) {
+        if (slot < 0 || slot >= 3) { return; }
+        this.epoch[slot] = 0;
+        this.digest[slot] = "";
+        this.Flush();
+    }
+
+    void Flush() {
+        string pl = "";
+        for (int s = 0; s < 3; s = s + 1) {
+            pl = pl + "e" + Convert.ToString(s) + "=" + Convert.ToString(this.epoch[s]) + "\n";
+            pl = pl + "d" + Convert.ToString(s) + "=" + this.digest[s] + "\n";
+        }
+        long salt = DateTime.GetCurrentUnixMilliseconds() ^ LgHwId.K0();
+        string blob = LgVault.EncodeHw(pl, salt);
+        string tmp = this.path + ".tmp";
+        try {
+            File.WriteAllText(tmp, blob);
+            try { File.Move(tmp, this.path); } catch (Exception e) { File.WriteAllText(this.path, blob); }
+        } catch (Exception e) {
+        } finally {
+            if (File.Exists(tmp)) { try { File.Delete(tmp); } catch (Exception e) { } }
+        }
+    }
+}

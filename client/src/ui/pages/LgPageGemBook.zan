@@ -1,0 +1,231 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Kit;
+
+// 宝石（8 部位 × 5 孔 = 40 孔 + 6 种宝石 + 变异天赋）与天书秘典（负重 BD）页面。
+public partial class LgApp {
+    void PageGem() {
+        LgGame g = this.g;
+        LgUi.Header(CX + 10, CY + 8, CW - 20, this.gemPageTab == 0
+            ? Tr.F("gem.head40", "宝石镶嵌 · 已镶嵌 {0}/40 · 共鸣 +{1}", LgData.I(g.TotalInlaidGems()), LgData.Pct(g.TotalGemResBonus()))
+            : Tr.F("book.head", "天书秘典 · 负重 {0}/{1} · 藏书 {2} 本", LgData.I(g.BookWeightUsed()), LgData.I(g.BookWeightCap()), LgData.I(g.books.Count)));
+
+        if (LgUi.Tab(CX + 14, CY + 44, 152, 28, Tr.T("gem.tab.inlay", "宝石镶嵌 (40孔)"), this.gemPageTab == 0)) { this.gemPageTab = 0; }
+        if (LgUi.Tab(CX + 172, CY + 44, 152, 28, Tr.T("gem.tab.book", "天书秘典 (负重BD)"), this.gemPageTab == 1)) { this.gemPageTab = 1; this.bookPage = 0; }
+
+        if (this.gemPageTab == 1) { this.PageBookTab(); return; }
+
+        // 顶部快捷操作栏
+        if (LgUi.BtnC(CX + 340, CY + 44, 114, 28, Tr.T("gem.autoinlay", "一键镶嵌"), true, 2)) {
+            int n = g.AutoInlayAll();
+            if (n > 0) { this.fx.Burst(CX + 460, CY + 160, 28, LgUi.Gold, 240, 3); Sfx.Stamp(); }
+            else { this.Toast(Tr.T("gem.nobetter", "没有更高等级的宝石")); }
+        }
+        if (LgUi.BtnC(CX + 462, CY + 44, 128, 28, Tr.T("gem.mergeall", "一键全部合成"), g.CanMergeAnyGem(), 1)) {
+            int n = g.MergeAllGems();
+            if (n > 0) {
+                this.fx.Burst(CX + CW / 2, CY + 160, 36, LgUi.Gold, 280, 3);
+                Sfx.Win();
+                this.Toast(Tr.F("gem.mergedall", "一键合成完成：共合成 {0} 次", LgData.I(n)));
+            }
+        }
+        if (LgUi.Btn(CX + 598, CY + 44, 142, 28, Tr.F("gem.craft", "碎片凝炼 ({0}/10)", LgData.I(g.gemDust)), g.gemDust >= 10)) {
+            if (g.CraftGemFromDust()) { this.fx.Burst(CX + 668, CY + 58, 20, 0xFF58E8D0, 200, 3); Sfx.Coin(); }
+        }
+
+        // 左侧：8 大装备部位列表
+        double lx = CX + 14; double ly = CY + 80; double lw = 204; double lh = CH - 92;
+        LgUi.Inset(lx, ly, lw, lh);
+        TL(lx + 10, ly + 14, Tr.T("gem.parts", "部位孔位（换装继承）"), LgUi.Gold, 12.5, true, lw - 20);
+        for (int p = 0; p < LgData.GemParts; p = p + 1) {
+            double py = ly + 30 + p * 57;
+            bool on = this.gemPartSel == p;
+            bool hov = Ui.Hit(lx + 6, py, lw - 12, 52);
+            G.RRect(lx + 6, py, lw - 12, 52, 4, on ? 0xFF3A2814 : (hov ? 0xFF261A10 : 0xFF140E0A));
+            G.RStroke(lx + 6, py, lw - 12, 52, 4, on ? LgUi.Gold : 0xFF443222, on ? 1.5 : 1.0);
+            int slot = LgData.GemPartSlot[p];
+            LgItem eq = g.equip[slot];
+            LgArt.ItemIcon(slot, eq != null ? eq.rar : 0, g.cls, lx + 30, py + 26, 0.85, this.time);
+            TL(lx + 54, py + 16, LgData.SlotShort(slot), on ? 0xFFFFF4D2 : LgUi.Paper, 13.5, true, 84);
+            int filled = 0; int opened = g.OpenSocketCount(p);
+            for (int k = 0; k < LgData.GemSockets; k = k + 1) { if (g.gemSocketLv[g.SocketIdx(p, k)] > 0) { filled = filled + 1; } }
+            G.TextR(lx + lw - 14, py + 16, LgData.I(filled) + "/" + LgData.I(opened) + "/5", filled == 5 ? LgUi.Green : LgUi.Dim, 11.5, true);
+            int rt = g.PartResTier(p);
+            TL(lx + 54, py + 36, rt > 0 ? Tr.F("gem.res", "共鸣 Lv.{0} (+{1})", LgData.I(rt), LgData.Pct(g.PartResBonus(p))) : Tr.T("gem.res0", "未激活 5 孔共鸣"), rt > 0 ? 0xFF7FE08A : 0xFF6E6256, 11, rt > 0, lw - 66);
+            if (hov && Ui.clicked) { Ui.clicked = false; this.gemPartSel = p; this.gemSockSel = 0; Sfx.Tick(); }
+        }
+
+        // 右上：当前部位 5 孔位面板
+        double rx = CX + 226; double rw = CW - 240; double ry = ly; double rh = 204;
+        LgUi.Inset(rx, ry, rw, rh);
+        int part = this.gemPartSel;
+        int pSlot = LgData.GemPartSlot[part];
+        TL(rx + 12, ry + 16, Tr.F("gem.parthead", "{0} · 5 孔镶嵌（选中孔位后点击下方宝石镶嵌）", LgData.SlotShort(pSlot)), LgUi.Gold, 13, true, rw - 130);
+        int mutPool = g.PendingMutCount();
+        if (mutPool > 0) {
+            TR(rx + rw - 12, ry + 16, Tr.F("gem.mutpool", "待注入变异灵晶 ×{0}", LgData.I(mutPool)), 0xFFC878FF, 11.5, true, 140);
+        }
+        double sw = 94; double sgap = 6;
+        for (int k = 0; k < LgData.GemSockets; k = k + 1) {
+            double sx = rx + 10 + k * (sw + sgap); double sy = ry + 32; double sh = 138;
+            int idx = g.SocketIdx(part, k);
+            bool open = g.gemSocketOpen[idx];
+            int gt = g.gemSocketType[idx];
+            int gl = g.gemSocketLv[idx];
+            int gm = g.gemSocketMut[idx];
+            bool selS = this.gemSockSel == k;
+            bool hov = Ui.Hit(sx, sy, sw, sh);
+            G.RRect(sx, sy, sw, sh, 5, selS ? 0xFF342414 : (open ? 0xFF16100B : 0xFF0E0A08));
+            G.RStroke(sx, sy, sw, sh, 5, selS ? LgUi.Gold : (open ? (gl > 0 ? LgData.GemColor[gt] : 0xFF5A442C) : 0xFF34261C), selS ? 1.6 : 1.0);
+            TC(sx + sw / 2, sy + 13, Tr.F("gem.sockn", "孔位 {0}", LgData.I(k + 1)), selS ? LgUi.Gold : LgUi.Dim, 11, true, sw - 6);
+            if (!open) {
+                G.TextC(sx + sw / 2, sy + 48, "🔒", 0xFF7A6858, 18, false);
+                TC(sx + sw / 2, sy + 72, Tr.F("gem.opencost", "黑铁{0}", LgData.I(g.SocketOpenIron(k))), LgUi.Dim, 10.5, false, sw - 6);
+                TC(sx + sw / 2, sy + 88, Tr.T("cur.gold", "金币") + LgData.N(g.SocketOpenGold(k)), 0xFFFFD04A, 10.5, false, sw - 6);
+                bool canOpen = k > 0 && g.gemSocketOpen[idx - 1] && g.iron >= g.SocketOpenIron(k) && g.gold >= g.SocketOpenGold(k);
+                if (LgUi.BtnC(sx + 10, sy + 106, sw - 20, 24, Tr.T("gem.unlock", "打通"), canOpen, 1)) {
+                    if (g.UnlockGemSocket(part, k)) { this.gemSockSel = k; this.fx.Burst(sx + sw / 2, sy + 56, 22, LgUi.Gold, 200, 3); Sfx.Mult(); }
+                }
+            } else if (gl > 0 && gt >= 0) {
+                LgArt.GemIcon(gt, sx + sw / 2, sy + 44, 18);
+                TC(sx + sw / 2, sy + 72, LgData.T("gem", LgData.Gem, gt) + " " + LgData.I(gl), LgData.GemColor[gt], 11, true, sw - 6);
+                string sv = (gt == 4 || gt == 5) ? ("+" + LgData.Pct(LgData.GemVal(gt, gl))) : ("+" + LgData.N(LgData.GemVal(gt, gl)));
+                TC(sx + sw / 2, sy + 88, LgData.T("gemstat", LgData.GemStat, gt) + sv, LgUi.Green, 10, false, sw - 6);
+                if (gm > 0) {
+                    TC(sx + sw / 2, sy + 102, "★" + LgData.T("gemmut", LgData.GemMut, gm), 0xFFC878FF, 9.5, true, sw - 6);
+                }
+                if (LgUi.Btn(sx + 12, sy + 112, sw - 24, 20, Tr.T("gem.remove", "卸下"), true)) {
+                    g.RemoveSocketGem(part, k); Sfx.Tick();
+                } else if (hov && Ui.clicked) { Ui.clicked = false; this.gemSockSel = k; Sfx.Tick(); }
+            } else {
+                G.Circle(sx + sw / 2, sy + 52, 16, 0xFF1F160E);
+                G.Ring(sx + sw / 2, sy + 52, 16, 0xFF5A442C, 1.2);
+                G.TextC(sx + sw / 2, sy + 52, "+", LgUi.Dim, 16, true);
+                TC(sx + sw / 2, sy + 84, Tr.T("gem.empty", "可镶嵌"), LgUi.Dim, 11, false, sw - 8);
+                if (hov && Ui.clicked) { Ui.clicked = false; this.gemSockSel = k; Sfx.Tick(); }
+            }
+        }
+        TL(rx + 12, ry + 186, Tr.T("gem.restip", "共鸣规则：单部位 5 孔全满且均 ≥3/5/7 级激活 +3%/7%/14% 全属性；4 级以上合成 15% 概率觉醒变异天赋"), LgUi.Dim, 10.5, false, rw - 24);
+
+        // 右下：6 种宝石库存、镶嵌与 3 合 1 合成
+        double by = ry + rh + 8; double bh = CH - (by - CY) - 12;
+        LgUi.Inset(rx, by, rw, bh);
+        TL(rx + 12, by + 15, Tr.T("gem.invhead", "宝石仓库（3 颗同级合成高一级 · 点击「镶嵌」装入上方选中孔位）"), LgUi.Gold, 12.5, true, rw - 24);
+        double rowH = (bh - 34) / 6.0;
+        for (int t = 0; t < LgData.GemTypes; t = t + 1) {
+            double y = by + 28 + t * rowH;
+            G.RRect(rx + 8, y, rw - 16, rowH - 4, 4, t % 2 == 0 ? 0xFF17110C : 0xFF120D09);
+            LgArt.GemIcon(t, rx + 26, y + (rowH - 4) / 2, 13);
+            TL(rx + 44, y + 12, LgData.T("gem", LgData.Gem, t), LgData.GemColor[t], 12.5, true, 74);
+            TL(rx + 44, y + 28, LgData.T("gemstat", LgData.GemStat, t), LgUi.Dim, 10.5, false, 74);
+            // 列出持有最高 3 档或 Lv.1..8 紧凑胶囊
+            int bestLv = 0; int mergeLv = 0;
+            double cx = rx + 122;
+            for (int lv = 1; lv <= 10; lv = lv + 1) {
+                int n = g.GemCount(t, lv);
+                if (n > 0) {
+                    bestLv = lv;
+                    if (n >= 3 && lv < 10) { mergeLv = lv; }
+                    if (cx < rx + rw - 168) {
+                        G.RRect(cx, y + 7, 46, 22, 3, 0xFF281C12);
+                        G.RStroke(cx, y + 7, 46, 22, 3, G.A(LgData.GemColor[t], 0.65), 1.0);
+                        TC(cx + 23, y + 18, "L" + LgData.I(lv) + "×" + LgData.I(n), LgUi.Paper, 10.5, true, 44);
+                        cx = cx + 50;
+                    }
+                }
+            }
+            if (bestLv == 0) {
+                TL(rx + 126, y + (rowH - 4) / 2, Tr.T("gem.none", "暂无库存"), 0xFF5A4E44, 11.5, false, 120);
+            }
+            bool sockOpen = g.gemSocketOpen[g.SocketIdx(part, this.gemSockSel)];
+            if (LgUi.BtnC(rx + rw - 148, y + 5, 64, 26, Tr.T("gem.inlay1", "镶嵌"), bestLv > 0 && sockOpen, 2)) {
+                if (g.InlaySocket(part, this.gemSockSel, t, bestLv)) { this.fx.Burst(rx + 26, y + 18, 16, LgData.GemColor[t], 180, 2.5); Sfx.Stamp(); }
+            }
+            if (LgUi.Btn(rx + rw - 78, y + 5, 64, 26, Tr.T("gem.merge", "合成"), mergeLv > 0 && g.gold >= 200 * mergeLv * mergeLv)) {
+                if (g.MergeGem(t, mergeLv)) { this.fx.Burst(rx + 26, y + 18, 22, LgData.GemColor[t], 220, 3); Sfx.Mult(); }
+            }
+        }
+    }
+
+    void PageBookTab() {
+        LgGame g = this.g;
+        int used = g.BookWeightUsed(); int cap = g.BookWeightCap();
+        // 顶部负重与研习栏
+        if (LgUi.BtnC(CX + 340, CY + 44, 140, 28, Tr.T("book.studyg", "研习古籍 (金币)"), g.gold >= g.StudyGoldCost() && g.xiuwei >= g.StudyXiuweiCost(), 1)) {
+            LgBook b = g.StudyBookGold();
+            if (b != null) { this.fx.Burst(CX + 410, CY + 58, 26, LgData.BookColor[b.kind], 240, 3); Sfx.Win(); }
+        }
+        if (LgUi.BtnC(CX + 488, CY + 44, 134, 28, Tr.T("book.studyi", "秘境精研 (120元宝)"), g.ingot >= 120, 1)) {
+            LgBook b = g.StudyBookIngot();
+            if (b != null) { this.fx.Burst(CX + 554, CY + 58, 34, LgData.BookColor[b.kind], 280, 3); Sfx.Win(); }
+        }
+        if (LgUi.BtnC(CX + 630, CY + 44, 110, 28, Tr.T("book.auto", "一键配装"), g.books.Count > 0, 2)) {
+            g.AutoEquipBooks(); Sfx.Stamp();
+        }
+
+        // 上半区：当前佩戴槽位与负重条
+        double ey = CY + 80; double eh = 122;
+        LgUi.Inset(CX + 14, ey, CW - 28, eh);
+        TL(CX + 26, ey + 16, Tr.F("book.weight", "已佩戴天书 · 负重 {0} / {1}（每次转生负重上限 +1，满转 12 负重）", LgData.I(used), LgData.I(cap)), LgUi.Gold, 13, true, 480);
+        LgUi.Bar(CX + 516, ey + 10, CW - 544, 12, cap > 0 ? (double)used / cap : 0, 0xFF6A4818, 0xFFFFD05A);
+        TL(CX + 26, ey + 34, Tr.F("book.costtip", "研习消耗：金币 {0} + 修为 {1} · 秘境精研保底精良且 45% 出六大特效天书", LgData.N(g.StudyGoldCost()), LgData.N(g.StudyXiuweiCost())), LgUi.Dim, 11, false, CW - 52);
+
+        double bx = CX + 24;
+        int eqShown = 0;
+        for (int i = 0; i < g.books.Count; i = i + 1) {
+            LgBook b = g.books[i];
+            if (!b.equipped) { continue; }
+            double bw = b.IsSpecial() ? 168 : 114;
+            if (bx + bw > CX + CW - 20) { break; }
+            int bc = LgData.BookColor[b.kind];
+            bool hov = Ui.Hit(bx, ey + 48, bw, 64);
+            G.RRect(bx, ey + 48, bw, 64, 5, b.IsSpecial() ? 0xFF2E1A18 : 0xFF1A140E);
+            G.RStroke(bx, ey + 48, bw, 64, 5, hov ? LgUi.Gold : bc, b.IsSpecial() ? 1.8 : 1.2);
+            TL(bx + 8, ey + 62, b.Name(), bc, 12.5, true, bw - 34);
+            G.TextR(bx + bw - 6, ey + 62, Tr.F("book.w", "重{0}", LgData.I(b.Weight())), 0xFFFFD86A, 10.5, true);
+            TL(bx + 8, ey + 80, b.IsSpecial() ? Tr.T("book.sptag", "特戒特效生效中") : ("+" + LgData.N(b.MainVal()) + " · " + LgData.I(b.coef) + "%"), LgUi.Green, 10.5, false, bw - 16);
+            TL(bx + 8, ey + 98, Tr.T("book.clickoff", "点击卸下"), LgUi.Dim, 10, false, bw - 16);
+            if (hov && Ui.clicked) { Ui.clicked = false; g.ToggleBook(i); Sfx.Tick(); }
+            bx = bx + bw + 8; eqShown = eqShown + 1;
+        }
+        if (eqShown == 0) {
+            TC(CX + CW / 2, ey + 80, Tr.T("book.empty", "尚未佩戴任何天书，点击上方「研习古籍」或下方藏书即可装备"), LgUi.Dim, 13, false, CW - 60);
+        }
+
+        // 下半区：藏书阁列表（2 列 × 4 行 = 8 本/页）
+        double ly = ey + eh + 8; double lh = CH - (ly - CY) - 12;
+        LgUi.Inset(CX + 14, ly, CW - 28, lh);
+        int per = 8;
+        int pages = Math.Max(1, (g.books.Count + per - 1) / per);
+        if (this.bookPage >= pages) { this.bookPage = pages - 1; }
+        for (int j = 0; j < per; j = j + 1) {
+            int i = this.bookPage * per + j;
+            if (i >= g.books.Count) { break; }
+            LgBook b = g.books[i];
+            double x = CX + 22 + (j % 2) * 358; double y = ly + 10 + (j / 2) * 80; double w = 350; double h = 74;
+            int bc = LgData.BookColor[b.kind];
+            int rc = LgData.RarColor[b.rar];
+            G.RRect(x, y, w, h, 4, b.equipped ? 0xFF2C2012 : 0xFF140E0A);
+            G.RStroke(x, y, w, h, 4, b.equipped ? LgUi.Gold : (b.IsSpecial() ? bc : 0xFF423222), b.equipped ? 1.6 : 1.0);
+            G.RRect(x + 8, y + 10, 38, 54, 4, G.Lerp(bc, 0xFF100A08, 0.72));
+            G.RStroke(x + 8, y + 10, 38, 54, 4, bc, 1.2);
+            TC(x + 27, y + 28, b.IsSpecial() ? "秘" : "书", bc, 16, true, 32);
+            TC(x + 27, y + 50, Tr.F("book.w", "重{0}", LgData.I(b.Weight())), 0xFFFFE08A, 10, true, 34);
+            TL(x + 54, y + 16, b.Name(), rc, 13.5, true, 160);
+            TL(x + 54, y + 34, b.IsSpecial() ? b.Desc() : (LgData.T("rar", LgData.Rar, b.rar) + " · " + Tr.F("book.coef", "系数 {0}%", LgData.I(b.coef)) + " · +" + LgData.N(b.MainVal())), b.IsSpecial() ? 0xFFFFD8A8 : LgUi.Green, 10.5, false, 194);
+            if (!b.IsSpecial()) { TL(x + 54, y + 54, b.Desc(), LgUi.Dim, 10, false, 194); }
+            if (LgUi.BtnC(x + w - 92, y + 10, 82, 24, b.equipped ? Tr.T("book.unequip", "卸下") : Tr.T("book.equip", "佩戴"), true, b.equipped ? 0 : 2)) {
+                g.ToggleBook(i); Sfx.Stamp();
+            }
+            if (LgUi.Btn(x + w - 92, y + 40, 38, 22, b.locked ? "🔒" : "🔓", true)) { b.locked = !b.locked; Sfx.Tick(); }
+            if (LgUi.Btn(x + w - 50, y + 40, 40, 22, Tr.T("book.salvage", "拆"), !b.equipped && !b.locked)) {
+                if (g.SalvageBook(i)) { Sfx.Coin(); break; }
+            }
+        }
+        if (g.books.Count == 0) {
+            TC(CX + CW / 2, ly + lh / 2 - 12, Tr.T("book.none", "藏书阁空空如也：通过「研习古籍」、巢穴首领、无尽回廊与寻宝获取天书"), LgUi.Dim, 13, false, CW - 60);
+        }
+        this.bookPage = LgUi.Pager(CX + CW / 2, CY + CH - 34, this.bookPage, pages);
+    }
+}

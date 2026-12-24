@@ -1,0 +1,96 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Collections.Generic;
+using Kit;
+
+// 本机硬件指纹派生器：生成 128-bit 硬件密钥（永不落盘明文），将存档强绑定至本机，禁止跨机分享。
+public class LgHwId {
+    const long H0 = 0x5A414E48574B4559L;
+    const long H1 = 0x3C6EF372FE94F82BL;
+    const long M1 = -4658895280553007687L;
+    const long M2 = -7723592293110705685L;
+    const long G64 = -7046029254386353131L;
+
+    static bool inited;
+    static long hw0;
+    static long hw1;
+    static string tag = "HW-00000000";
+
+#if MACOS
+    [DllImport("crt", EntryPoint = "gethostuuid")]
+    static extern int MacGetHostUuid(nint uuidBuf, nint tsBuf);
+#endif
+
+    static long Mix64(long z) {
+        unchecked {
+            z = (z ^ ((z >> 30) & 0x3FFFFFFFFL)) * M1;
+            z = (z ^ ((z >> 27) & 0x1FFFFFFFFFL)) * M2;
+            return z ^ ((z >> 31) & 0x1FFFFFFFFL);
+        }
+    }
+
+    static void Feed(string s, long[] acc) {
+        if (s == null || s == "") { return; }
+        byte[] b = Encoding.UTF8.GetBytes(s);
+        unchecked {
+            for (int i = 0; i < b.Length; i = i + 1) {
+                long v = (long)(b[i] & 255);
+                acc[0] = Mix64(acc[0] ^ v ^ ((long)(i + 1) * G64));
+                acc[1] = Mix64(acc[1] + (v << 13) + acc[0]);
+            }
+        }
+    }
+
+    static void Ensure() {
+        if (LgHwId.inited) { return; }
+        LgHwId.inited = true;
+        long[] acc = new long[] { H0, H1 };
+        string raw = "";
+#if MACOS
+        nint ub = NativeMemory.Alloc(16);
+        nint tb = NativeMemory.Alloc(16);
+        try {
+            if (ub != 0 && tb != 0) {
+                Marshal.WriteInt32(tb, 0, 1);
+                Marshal.WriteInt32(tb, 4, 0);
+                Marshal.WriteInt32(tb, 8, 0);
+                Marshal.WriteInt32(tb, 12, 0);
+                if (MacGetHostUuid(ub, tb) == 0) {
+                    unchecked {
+                        long a = ((long)Marshal.ReadInt32(ub, 0) & 0xFFFFFFFFL) | (((long)Marshal.ReadInt32(ub, 4) & 0xFFFFFFFFL) << 32);
+                        long b = ((long)Marshal.ReadInt32(ub, 8) & 0xFFFFFFFFL) | (((long)Marshal.ReadInt32(ub, 12) & 0xFFFFFFFFL) << 32);
+                        acc[0] = Mix64(acc[0] ^ a);
+                        acc[1] = Mix64(acc[1] ^ b);
+                    }
+                    raw = raw + "MACUUID|";
+                }
+            }
+        } finally {
+            if (ub != 0) { NativeMemory.Free(ub); }
+            if (tb != 0) { NativeMemory.Free(tb); }
+        }
+        raw = raw + (Environment.GetEnvironmentVariable("USER") ?? "") + "|" + (Environment.GetEnvironmentVariable("HOME") ?? "");
+#elif WINDOWS
+        raw = (Environment.GetEnvironmentVariable("COMPUTERNAME") ?? "") + "|"
+            + (Environment.GetEnvironmentVariable("USERDOMAIN") ?? "") + "|"
+            + (Environment.GetEnvironmentVariable("USERNAME") ?? "") + "|"
+            + (Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER") ?? "") + "|"
+            + (Environment.GetEnvironmentVariable("PROCESSOR_REVISION") ?? "");
+#else
+        if (File.Exists("/etc/machine-id")) {
+            try { raw = raw + File.ReadAllText("/etc/machine-id").Trim() + "|"; } catch (Exception e) { }
+        }
+        raw = raw + (Environment.GetEnvironmentVariable("USER") ?? "") + "|" + (Environment.GetEnvironmentVariable("HOME") ?? "");
+#endif
+        LgHwId.Feed(raw, acc);
+        LgHwId.hw0 = Mix64(acc[0] ^ H1);
+        LgHwId.hw1 = Mix64(acc[1] ^ H0);
+        string hex = LgVault.LongToHex(LgHwId.hw0 ^ LgHwId.hw1);
+        LgHwId.tag = "HW-" + hex.Substring(0, 8);
+    }
+
+    public static long K0() { LgHwId.Ensure(); return LgHwId.hw0; }
+    public static long K1() { LgHwId.Ensure(); return LgHwId.hw1; }
+    public static string Tag() { LgHwId.Ensure(); return LgHwId.tag; }
+}

@@ -1,0 +1,149 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Game.Foundation.Gui;
+using Kit;
+
+public partial class LgApp {
+    // 首次启动 / 语言选择页
+    void LangPick() {
+        G.Glow(640, 260, 500, 0xFFB03A1A, 60);
+        G.TextC(640, 90, Tr.T("game.title", "赤焰远征"), 0xFFFFD08A, Tr.Fit(Tr.T("game.title", "赤焰远征"), 900, 56, 28), true);
+        G.TextC(640, 150, Tr.T("lang.pick", "选择语言"), LgUi.Gold, 24, true);
+        LgUi.Frame(200, 190, 880, 330);
+        Tr.Picker(230, 220, 820, 270);
+        if (LgUi.BtnC(540, 560, 200, 48, Tr.T("lang.ok", "确定"), true, 1)) { Tr.Set(Tr.Code()); this.screen = 0; }
+        G.TextC(640, 640, Tr.T("lang.hint", "之后可在「设置」中随时更换语言"), LgUi.Dim, 15, false);
+    }
+
+    // ---------------- 封面（3 存档槽）/ 创角 ----------------
+    void Cover() {
+        double t = this.time;
+        LgArt.CoverBg(t);
+        double a = Ease.Clamp01(t * 1.2);
+        string gt = Tr.T("game.title", "赤焰远征");
+        double tfs = Tr.Fit(gt, 1100, 92, 38);
+        G.Glow(640, 148, 220, 0xFFFF6A22, (int)(55 * a));
+        G.TextC(644, 150, gt, G.A(0xD8000000, a), tfs, true);
+        G.TextC(640, 144, gt, G.A(0xFFFFD68E, a), tfs, true);
+        G.TextC(641, 219, Tr.T("game.tagline", "放 置 · 刷 宝 · 攻 城"), G.A(0xB0000000, Ease.Clamp01(t - 0.5)), 20, false);
+        G.TextC(640, 218, Tr.T("game.tagline", "放 置 · 刷 宝 · 攻 城"), G.A(0xFFF2D4A6, Ease.Clamp01(t - 0.5)), 20, false);
+        LgArt.Hero(0, 510, 428, 0.92, t, 0, 0, false, false);
+        LgArt.Hero(1, 640, 428, 0.95, t + 1, 0, 0, false, false);
+        LgArt.Hero(2, 770, 428, 0.92, t + 2, 0, 0, false, false);
+
+        // 3 存档槽横向卡片
+        double cw = 340; double ch = 204; double gap = 26;
+        double x0 = (1280 - (cw * 3 + gap * 2)) / 2.0;
+        double y0 = 468;
+        for (int s = 0; s < 3; s = s + 1) {
+            double x = x0 + s * (cw + gap);
+            LgSlotInfo info = this.slotInfos != null ? this.slotInfos[s] : null;
+            bool occ = info != null && info.exists;
+            bool bad = occ && (info.status == 2 || info.status == 4);
+            LgUi.Frame(x, y0, cw, ch);
+            if (occ && !bad) { G.RStroke(x, y0, cw, ch, 6, 0xB8C89B48, 1.3); }
+            else if (bad) { G.RStroke(x, y0, cw, ch, 6, LgUi.Red, 1.5); }
+            // 槽位标题栏
+            G.RRect(x + 8, y0 + 8, cw - 16, 26, 4, 0xC81C130C);
+            TL(x + 16, y0 + 21, Tr.F("slot.title", "存档槽 {0}", LgData.I(s + 1)), LgUi.Gold, 13, true, 140);
+            string badge = !occ ? Tr.T("slot.emptytag", "空槽位") : (info.status == 4 ? Tr.T("slot.rollback", "已拦截回档") : (info.status == 2 ? Tr.T("slot.tampered", "校验失败") : Tr.T("slot.bound", "本机加密")));
+            int bcol = !occ ? LgUi.Dim : (bad ? LgUi.Red : LgUi.Green);
+            TR(x + cw - 16, y0 + 21, badge, bcol, 11.5, true, 150);
+
+            if (this.confirmDelSlot == s) {
+                WrapN(x + 20, y0 + 62, cw - 40, Tr.F("slot.delask", "确定永久删除存档槽 {0} 的角色？此操作不可撤销。", LgData.I(s + 1)), LgUi.Red, 13, 3);
+                if (LgUi.BtnC(x + 20, y0 + ch - 48, 142, 34, Tr.T("slot.delok", "确认删除"), true, 1)) {
+                    this.store.SelectSlot(s);
+                    this.store.Reset();
+                    this.confirmDelSlot = -1;
+                    this.RefreshSlots();
+                    Sfx.Tick();
+                }
+                if (LgUi.Btn(x + 178, y0 + ch - 48, 142, 34, Tr.T("ui.cancel", "取消"), true)) { this.confirmDelSlot = -1; }
+                continue;
+            }
+            if (!occ) {
+                G.Circle(x + cw / 2, y0 + 88, 22, 0x30C89B48);
+                G.Ring(x + cw / 2, y0 + 88, 22, 0x80C89B48, 1.3);
+                G.TextC(x + cw / 2, y0 + 88, "+", LgUi.Gold, 24, true);
+                TC(x + cw / 2, y0 + 124, Tr.T("slot.emptyhint", "新建独立角色，互不干扰"), LgUi.Dim, 12.5, false, cw - 32);
+                if (LgUi.BtnC(x + 60, y0 + ch - 48, cw - 120, 36, Tr.T("slot.create", "新建角色"), true, 1)) {
+                    this.activeSlot = s; this.screen = 1; Sfx.Tick();
+                }
+            } else if (bad) {
+                string msg = info.status == 4
+                    ? Tr.T("save.rollback", "检测到存档回档（S/L），已拒绝加载该槽位")
+                    : Tr.T("save.tampered.fail", "存档校验失败（疑似被修改或非本机存档），无法读取");
+                WrapN(x + 18, y0 + 54, cw - 36, msg, LgUi.Red, 12.5, 4);
+                if (LgUi.Btn(x + 60, y0 + ch - 48, cw - 120, 34, Tr.T("slot.clear", "清空损坏槽位"), true)) { this.confirmDelSlot = s; }
+            } else {
+                LgArt.Portrait(info.cls, x + 16, y0 + 44, 62, 70, t + s);
+                TL(x + 88, y0 + 54, info.DisplayName(), 0xFFFFE07A, 16, true, cw - 104);
+                string clv = LgData.T("cls", LgData.Cls, info.cls) + " · " + LgData.T("realm", LgData.Realm, info.realm) + " · " + LgGame.ReqText(info.rb, info.level);
+                TL(x + 88, y0 + 76, clv, LgData.ClsColor[info.cls], 12, true, cw - 104);
+                TL(x + 88, y0 + 96, Tr.T("stat.power", "战力") + " " + LgData.N(info.power) + " · " + LgData.T("map", LgData.Map, info.map), LgUi.Paper, 12, false, cw - 104);
+                TL(x + 16, y0 + 130, Tr.F("slot.play", "累计时长：{0}", LgData.Dur(info.playTime)), LgUi.Dim, 12, false, cw - 32);
+                if (LgUi.BtnC(x + 16, y0 + ch - 48, 206, 36, Tr.T("cover.continue", "继续远征"), true, 1)) { this.ContinueSlot(s); }
+                if (LgUi.Btn(x + 230, y0 + ch - 48, 94, 36, Tr.T("slot.del", "删除"), true)) { this.confirmDelSlot = s; }
+            }
+        }
+        G.TextL(12, 706, Tr.T("cover.ver", "v4.2 · 单机版（其余角色为 AI 模拟）") + " · " + LgHwId.Tag(), 0xFF7A6A5A, 12, false);
+        this.DrawLangDropdownTrigger(1110, 12, 158);
+        G.TextR(1268, 706, Tr.T("cover.keys", "F11 全屏 · F12 / ~ 老板键 · M 静音"), 0xFF7A6A5A, 12, false);
+    }
+    void Create() {
+        G.Glow(640, 300, 500, 0xFF6A3A1A, 60);
+        G.TextC(640, 60, Tr.T("create.title", "创建角色") + " · " + Tr.F("slot.title", "存档槽 {0}", LgData.I(this.activeSlot + 1)), LgUi.Gold, 32, true);
+        string cst = Tr.T("create.sub", "三职业对应三种主属性：攻击 / 魔法 / 道术。转生与装备成长全部共通。");
+        G.TextC(640, 98, cst, LgUi.Dim, Tr.Fit(cst, 1180, 15, 11), false);
+        for (int c = 0; c < 3; c = c + 1) {
+            double x = 150 + c * 340; double y = 130; double w = 300; double h = 440;
+            bool on = this.newCls == c;
+            LgUi.Frame(x, y, w, h);
+            if (on) { G.RStroke(x - 2, y - 2, w + 4, h + 4, 8, LgData.ClsColor[c], 2.5); G.Glow(x + w / 2, y + 160, 140, LgData.ClsColor[c], 70); }
+            LgArt.Hero(c, x + w / 2, y + 250, 1.6, this.time + c, 0, 0, false, on);
+            TC(x + w / 2, y + 286, LgData.T("cls", LgData.Cls, c) + " · " + LgData.T("clsstat", LgData.ClsStat, c), LgData.ClsColor[c], 24, true, w - 24);
+            double dy = WrapN(x + 22, y + 306, w - 44, LgData.T("clsdesc", LgData.ClsDesc, c), LgUi.Paper, 14, 4);
+            string s = Tr.T("create.skills", "技能：");
+            string sep = LgData.Cjk() ? "、" : ", ";
+            for (int k = 0; k < LgData.SkillCount; k = k + 1) { s = s + LgData.T("skill", LgData.Skill, c * LgData.SkillCount + k) + (k < LgData.SkillCount - 1 ? sep : ""); }
+            WrapN(x + 22, Math.Max(y + 388, dy + 6), w - 44, s, LgUi.Dim, 12, 3);
+            if (Ui.Click(x, y, w, h)) { this.newCls = c; Sfx.Tick(); }
+        }
+        G.TextC(640, 604, Tr.F("create.name", "角色名：{0}", this.GenName()), LgUi.Paper, 18, true);
+        if (LgUi.Btn(780, 590, 110, 28, Tr.T("create.reroll", "换一个"), true)) { this.nameSeed = (this.nameSeed * 31 + 17) % 997; }
+        if (LgUi.Btn(410, 644, 114, 40, Tr.T("ui.cancel", "取消"), true)) { this.screen = 0; }
+        if (LgUi.BtnC(540, 640, 200, 48, Tr.T("create.enter", "进入游戏"), true, 1)) { this.NewHero(this.newCls); }
+    }
+
+
+    void Offline() {
+        Ui.Dim(0.6);
+        double w = 600; double h = 260; double x = 640 - w / 2; double y = 220;
+        LgUi.Frame(x, y, w, h);
+        LgUi.Header(x + 10, y + 10, w - 20, Tr.T("off.title", "离线挂机收益"));
+        string ofs = Tr.F("off.away", "你离开了 {0}（上限 12 小时，离线效率 60%）", LgData.Dur(this.offlineSec));
+        G.TextC(640, y + 70, ofs, LgUi.Paper, Tr.Fit(ofs, w - 40, 15, 10), false);
+        LgArt.Wrap(x + 36, y + 100, w - 72, this.offlineText, LgUi.Green, 15, 24);
+        if (LgUi.BtnC(640 - 90, y + h - 60, 180, 42, Tr.T("off.claim", "领取收益"), true, 1)) { this.offlineText = null; this.fx.Confetti(640, 720, 80, 700); Sfx.Coin(); }
+    }
+    // 老板键：伪装成表格
+    void BossScreen() {
+        G.Rect(-G.ox, -G.oy, G.stageW, G.stageH, 0xFFFFFFFF);
+        G.Rect(-G.ox, -G.oy, G.stageW, 60 + G.oy, 0xFF217346);
+        G.TextL(20, 30, Tr.T("boss.file", "季度预算汇总.xlsx"), 0xFFFFFFFF, 16, true);
+        string[] col = new string[] { "", "A", "B", "C", "D", "E", "F", "G" };
+        for (int r = 0; r < 28; r = r + 1) {
+            for (int c = 0; c < 8; c = c + 1) {
+                double x = c == 0 ? 0 : 50 + (c - 1) * 175; double y = 64 + r * 23; double w = c == 0 ? 50 : 175;
+                G.Rect(x, y, w, 23, r == 0 || c == 0 ? 0xFFF2F2F2 : 0xFFFFFFFF);
+                G.RStroke(x, y, w, 23, 0, 0xFFD8D8D8, 1);
+                string s = r == 0 ? col[c] : (c == 0 ? LgData.I(r) : (c == 1 ? Tr.F("boss.item", "项目 {0}", LgData.I(r)) : LgData.I((r * 7919 + c * 104729) % 90000 + 1000)));
+                if (s != "") { G.TextL(x + 6, y + 12, s, 0xFF222222, 12, false); }
+            }
+        }
+        G.TextL(20, 708, Tr.T("boss.ready", "就绪"), 0xFF555555, 12, false);
+    }
+
+}

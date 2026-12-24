@@ -1,0 +1,86 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Game.Foundation.Gui;
+using Kit;
+
+// 公屏滚动弹幕条目（点击穿透，不占用底部页面空间）
+public class LgDanmaku {
+    public string text;
+    public int col;
+    public int lane;
+    public int prio; // 0 普通 1 稀有/突破 2 安全/战败告警
+    public double x;
+    public double w;
+    public double speed;
+}
+
+public partial class LgApp {
+    // 公屏弹幕发送接口（保留 Toast 签名兼容全工程调用）
+    void Toast(string s) { this.ToastCol(s, 0xFFFFF2D2, 0); }
+    void ToastCol(string s, int col, int prio) {
+        if (s == null || s == "") { return; }
+        if (this.danmaku == null) { this.danmaku = new List<LgDanmaku>(); }
+        if (this.g != null) {
+            if (this.g.danmakuMode == 2 && prio < 2) { return; }
+            if (this.g.danmakuMode == 1 && prio < 1) { return; }
+        }
+        double rightEdge = this.screen == 2 ? (CX + CW + 12) : 1240;
+        double tail0 = rightEdge; double tail1 = rightEdge;
+        for (int i = 0; i < this.danmaku.Count; i = i + 1) {
+            LgDanmaku it = this.danmaku[i];
+            double t = it.x + it.w;
+            if (it.lane == 0 && t > tail0) { tail0 = t; }
+            if (it.lane == 1 && t > tail1) { tail1 = t; }
+        }
+        int lane = tail0 <= tail1 ? 0 : 1;
+        double startX = Math.Max(rightEdge, (lane == 0 ? tail0 : tail1) + 36);
+        LgDanmaku d = new LgDanmaku();
+        d.text = s; d.col = col; d.lane = lane; d.prio = prio;
+        d.w = Math.Max(90, G.Measure(s, 12.5) + 28);
+        d.x = startX;
+        d.speed = prio >= 1 ? 78 : 92;
+        this.danmaku.Add(d);
+        while (this.danmaku.Count > 18) { this.danmaku.RemoveAt(0); }
+    }
+    void UpdateDanmaku(double dt) {
+        if (this.danmaku == null) { return; }
+        double leftBound = this.screen == 2 ? (CX - 16) : -20;
+        int i = 0;
+        while (i < this.danmaku.Count) {
+            LgDanmaku d = this.danmaku[i];
+            d.x = d.x - d.speed * dt;
+            if (d.x + d.w < leftBound) { this.danmaku.RemoveAt(i); } else { i = i + 1; }
+        }
+    }
+    void ClearDanmaku() {
+        if (this.danmaku != null) { this.danmaku.Clear(); }
+    }
+    void DrawDanmaku() {
+        if (this.danmaku == null || this.danmaku.Count == 0) { return; }
+        double minX = this.screen == 2 ? (CX + 8) : 40;
+        double maxX = this.screen == 2 ? (CX + CW - 8) : 1240;
+        double baseY = this.screen == 2 ? ((this.page == 0 && !(this.g != null && this.g.duel != null && (this.g.InDuel() || this.duelShow))) ? (CY + 42) : (CY + CH - 48)) : 48;
+        int clipX = G.X(minX);
+        int clipY = G.Y(baseY - 2);
+        int clipW = G.X(maxX) - clipX;
+        int clipH = G.Y(baseY + 48) - clipY;
+        if (clipW <= 0 || clipH <= 0) { return; }
+        G.c.PushClip(clipX, clipY, clipW, clipH);
+        for (int i = 0; i < this.danmaku.Count; i = i + 1) {
+            LgDanmaku d = this.danmaku[i];
+            if (d.x > maxX || d.x + d.w < minX) { continue; }
+            double aL = Ease.Clamp01((d.x + d.w - minX) / 48.0);
+            double aR = Ease.Clamp01((maxX - d.x) / 48.0);
+            double a = Math.Min(aL, aR);
+            if (a <= 0.04) { continue; }
+            double py = baseY + d.lane * 22;
+            int bg = d.prio == 2 ? 0xCC38100E : (d.prio == 1 ? 0xC82A1A0B : 0xB8140E0A);
+            int bd = d.prio == 2 ? 0xFFFF6A5A : (d.prio == 1 ? d.col : 0xB0C89B48);
+            G.RRect(d.x, py, d.w, 20, 10, G.A(bg, a));
+            G.RStroke(d.x, py, d.w, 20, 10, G.A(bd, a * 0.9), d.prio >= 1 ? 1.2 : 0.9);
+            G.TextC(d.x + d.w / 2, py + 10, d.text, G.A(d.col, a), 12, d.prio >= 1);
+        }
+        G.c.PopClip();
+    }
+}

@@ -1,0 +1,241 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Collections.Generic;
+using Kit;
+
+// 存档槽摘要（用于封面 3 槽选择卡片展示）
+public class LgSlotInfo {
+    public int slot;
+    public bool exists;
+    public int status;   // 0 正常 1 备份恢复 2 篡改/非本机 3 旧档迁移 4 S/L回档拦截
+    public string name = "";
+    public int nA = -1;
+    public int nB = -1;
+    public int cls;
+    public int level = 1;
+    public int rb;
+    public int realm;
+    public int map;
+    public double playTime;
+    public double power;
+    public long epoch;
+    public string DisplayName() {
+        if (this.nA >= 0) { return LgData.PName(this.nA, this.nB, -1); }
+        return this.name;
+    }
+}
+
+// 加密键值存档容器（支持 3 存档槽 save_1..save_3，ZLG3 硬件绑定 + 反 S/L 单调账本校验）。
+public class LgSaveStore {
+    string app;
+    string dir;
+    string path;
+    public int slot;
+    public LgLedger ledger;
+    List<string> keys;
+    List<string> vals;
+    string lastBlob = "";
+    // status: 0 正常  1 主档异常已从加密备份恢复  2 校验失败(篡改或非本机存档)  3 旧版自动迁移  4 检测到S/L回档
+    public int status;
+
+    public LgSaveStore(string app, int slotIdx) {
+        this.app = app;
+        string d = Environment.GetEnvironmentVariable("APPDATA");
+        if (d == null || d == "") {
+            string home = Environment.GetEnvironmentVariable("HOME");
+            if (home == null || home == "") { home = Path.GetTempPath(); }
+            d = Path.Combine(home, "." + app);
+        } else {
+            d = Path.Combine(d, app);
+        }
+        if (!Directory.Exists(d)) { Directory.CreateDirectoryRecursive(d); }
+        this.dir = d;
+        this.ledger = new LgLedger(app);
+        this.keys = new List<string>();
+        this.vals = new List<string>();
+        // 兼容旧单档 save.txt → 自动迁移至槽位 1 (save_1.txt)
+        string legacy = Path.Combine(this.dir, "save.txt");
+        string s1 = Path.Combine(this.dir, "save_1.txt");
+        if (File.Exists(legacy) && !File.Exists(s1)) {
+            try { File.Move(legacy, s1); } catch (Exception e) {
+                try { File.WriteAllText(s1, File.ReadAllText(legacy)); } catch (Exception e2) { }
+            }
+        }
+        this.SelectSlot(slotIdx);
+    }
+
+    public string SlotPath(int idx) { return Path.Combine(this.dir, "save_" + Convert.ToString(idx + 1) + ".txt"); }
+
+    public void SelectSlot(int idx) {
+        if (idx < 0 || idx >= 3) { idx = 0; }
+        this.slot = idx;
+        this.path = this.SlotPath(idx);
+        this.LoadDisk();
+    }
+
+    public LgSlotInfo PeekSlot(int idx) {
+        LgSlotInfo info = new LgSlotInfo();
+        info.slot = idx;
+        string p = this.SlotPath(idx);
+        if (!File.Exists(p) && !File.Exists(p + ".tmp")) { return info; }
+        LgSaveStore tmp = new LgSaveStore(this.app, idx);
+        info.status = tmp.status;
+        if (tmp.status == 2 || tmp.status == 4) { info.exists = true; return info; }
+        if (tmp.GetInt("ver", 0) != 3) { return info; }
+        info.exists = true;
+        info.name = tmp.Get("name", "");
+        info.nA = tmp.GetInt("nA", -1);
+        info.nB = tmp.GetInt("nB", -1);
+        info.cls = tmp.GetInt("cls", 0);
+        info.level = tmp.GetInt("level", 1);
+        info.rb = tmp.GetInt("rb", 0);
+        info.realm = tmp.GetInt("realm", 0);
+        info.map = tmp.GetInt("map", 0);
+        info.playTime = LgGame.P(tmp.Get("play", "0"));
+        info.power = LgGame.P(tmp.Get("powSnap", "0"));
+        info.epoch = (long)LgGame.P(tmp.Get("epoch", "0"));
+        return info;
+    }
+
+    void LoadDisk() {
+        this.keys.Clear(); this.vals.Clear(); this.status = 0; this.lastBlob = "";
+        string p = this.path;
+        if (!File.Exists(p) && File.Exists(p + ".tmp")) { p = p + ".tmp"; }
+        if (!File.Exists(p)) { return; }
+        string raw = File.ReadAllText(p);
+        if (raw == null || raw.Trim() == "") { return; }
+        List<string> lines = raw.Split('\n');
+        string fmt = ""; string blob = ""; string bak = "";
+        for (int i = 0; i < lines.Count; i = i + 1) {
+            string ln = lines[i].Trim();
+            int eq = ln.IndexOf("=");
+            if (eq <= 0) { continue; }
+            string k = ln.Substring(0, eq);
+            string v = ln.Substring(eq + 1);
+            if (k == "fmt") { fmt = v; }
+            else if (k == "blob") { blob = v; }
+            else if (k == "bak") { bak = v; }
+        }
+        if (fmt == "ZLG3") {
+            string dec = LgVault.DecodeHw(blob);
+            if (dec != null) {
+                this.ParsePayload(dec);
+                this.lastBlob = blob;
+                this.CheckAntiRollback(dec);
+                return;
+            }
+            if (bak != "") {
+                string decBak = LgVault.DecodeHw(bak);
+                if (decBak != null) {
+                    this.ParsePayload(decBak);
+                    this.lastBlob = bak;
+                    this.status = 1;
+                    this.CheckAntiRollback(decBak);
+                    return;
+                }
+            }
+            this.status = 2;
+            return;
+        }
+        if (fmt == "ZLG2" || blob != "") {
+            string dec = LgVault.Decode(blob);
+            if (dec != null) {
+                this.ParsePayload(dec);
+                this.lastBlob = "";
+                this.status = 3;
+                return;
+            }
+            if (bak != "") {
+                string decBak = LgVault.Decode(bak);
+                if (decBak != null) {
+                    this.ParsePayload(decBak);
+                    this.lastBlob = "";
+                    this.status = 1;
+                    return;
+                }
+            }
+            this.status = 2;
+            return;
+        }
+        // 兼容旧版明文存档：读取后下次保存自动升级为 ZLG3 硬件绑定加密存档
+        this.ParsePayload(raw);
+        if (this.GetInt("ver", 0) == 3) { this.status = 3; }
+    }
+
+    void CheckAntiRollback(string decPayload) {
+        long ledEp = this.ledger.epoch[this.slot];
+        if (ledEp <= 0) { return; }
+        long saveEp = (long)LgGame.P(this.Get("epoch", "0"));
+        string dg = LgVault.DigestHw(decPayload);
+        string ledDg = this.ledger.digest[this.slot];
+        if (saveEp < ledEp || (saveEp == ledEp && ledDg != "" && dg != ledDg)) {
+            this.status = 4;
+            this.keys.Clear();
+            this.vals.Clear();
+        }
+    }
+
+    void ParsePayload(string text) {
+        List<string> lines = text.Split('\n');
+        for (int i = 0; i < lines.Count; i = i + 1) {
+            string ln = lines[i].Trim();
+            int eq = ln.IndexOf("=");
+            if (eq <= 0) { continue; }
+            this.Set(ln.Substring(0, eq), ln.Substring(eq + 1));
+        }
+    }
+
+    int Find(string k) { for (int i = 0; i < this.keys.Count; i = i + 1) { if (this.keys[i] == k) { return i; } } return -1; }
+    public string Get(string k, string def) { int i = this.Find(k); return i < 0 ? def : this.vals[i]; }
+    public int GetInt(string k, int def) {
+        int i = this.Find(k);
+        if (i < 0 || this.vals[i] == "") { return def; }
+        return Convert.ToInt32(this.vals[i]);
+    }
+    public void Set(string k, string v) {
+        int i = this.Find(k);
+        if (i < 0) { this.keys.Add(k); this.vals.Add(v); } else { this.vals[i] = v; }
+    }
+    public void SetInt(string k, int v) { this.Set(k, Convert.ToString(v)); }
+
+    public void SaveEncrypted(long salt, long epoch) {
+        string payload = "";
+        for (int i = 0; i < this.keys.Count; i = i + 1) {
+            payload = payload + this.keys[i] + "=" + this.vals[i] + "\n";
+        }
+        string blob = LgVault.EncodeHw(payload, salt);
+        string bak = this.lastBlob != "" ? this.lastBlob : blob;
+        string s = "fmt=ZLG3\nblob=" + blob + "\nbak=" + bak + "\n";
+        string tmp = this.path + ".tmp";
+        try {
+            File.WriteAllText(tmp, s);
+            try { File.Move(tmp, this.path); } catch (Exception e) { File.WriteAllText(this.path, s); }
+            this.lastBlob = blob;
+            this.status = 0;
+            this.ledger.Record(this.slot, epoch, LgVault.DigestHw(payload));
+        } finally {
+            if (File.Exists(tmp)) {
+                try { File.Delete(tmp); } catch (Exception e) { }
+            }
+        }
+    }
+
+    public long ProbeKernelTime() {
+        string hb = this.path + ".hb";
+        try {
+            File.WriteAllText(hb, "1");
+            return File.GetLastWriteTime(hb);
+        } catch (Exception e) {
+            return 0L;
+        }
+    }
+
+    public void Reset() {
+        this.keys.Clear(); this.vals.Clear(); this.lastBlob = ""; this.status = 0;
+        this.ledger.ClearSlot(this.slot);
+        if (File.Exists(this.path)) { try { File.Delete(this.path); } catch (Exception e) { } }
+        if (File.Exists(this.path + ".tmp")) { try { File.Delete(this.path + ".tmp"); } catch (Exception e) { } }
+        if (File.Exists(this.path + ".hb")) { try { File.Delete(this.path + ".hb"); } catch (Exception e) { } }
+    }
+}

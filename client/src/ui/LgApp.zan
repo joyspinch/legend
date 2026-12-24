@@ -1,0 +1,872 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Game.Foundation.Gui;
+using Kit;
+
+// 赤焰远征 v4 主壳：顶部两排功能、左侧角色、中部页面（594px）、右侧播报与聊天、底部系统栏、顶部公屏滚动弹幕。
+public partial class LgApp : IGuiHostLoop {
+    public const string AppId = "zan-legend";
+    int screen;                // 0 封面 1 创角 2 游戏 3 首次语言选择
+    double time;
+    LgGame g;
+    Kit.Fx fx;
+    LgSaveStore store;
+    double mx; double my;
+    bool clicked; bool rclicked;
+    int page; double pageT;
+    // 3 存档槽状态
+    int activeSlot;
+    LgSlotInfo[] slotInfos;
+    int confirmDelSlot = -1;
+    string offlineText; double offlineSec;
+    // 公屏滚动弹幕队列
+    List<LgDanmaku> danmaku;
+    string bigText; string bigSub; int bigCol; double bigT = 9;
+    double saveT;
+    bool bossKey;
+    double goldShown;
+    int newCls; int nameSeed;
+    string tour; int tourStep; double tourWait;
+    // 4 层反加速监测（帧间隔 + 墙钟 + 单调硬件时钟 Stopwatch + OS 内核文件系统 mtime 探针）
+    long lastWallMs; long wallWinMs; double simAccum; double speedWarnCd;
+    Stopwatch monoSw; double lastMonoMs; double monoWinMs; long lastKernelSec; double kernelSimAccum; double speedThrottleT;
+    // 灵气注入与铁匠铺动效状态
+    double auraT; double auraDur = 1.65; int auraCol;
+    int forgeFxKind; double forgeFxT; int forgeFxCol;
+    // 背包/仓库双维过滤（rar: -1全部 0~5稀有度；cat: 0全部 1武器 2防具 3饰品 4仅可提升/已锁定）
+    int bagRarF = -1; int bagCatF; int whRarF = -1; int whCatF;
+    // 页面内状态
+    int sel = -1; int selWh = -1; double lastBagClickT; int lastBagClickIdx = -1;
+    int forgeSlot; int forgeTab; bool forgeProtect; int rankTab; int listPage; int chatTab; int shopTab;
+    int setTab;
+    int innerTab; int titleTab; int codexTab;
+    int corTab; int siegeTab; int guildTab; int rankPageTab; int helpTab;
+    int gemPageTab; int gemPartSel; int gemSockSel; int inspectNpc = -1; int bookPage;
+    bool langDropOpen; double langDropX; double langDropY; double langDropW;
+    LgItem tipItem; double tipX; double tipY; bool tipCompare;
+    string lastTreasure; double treasureT;
+    bool confirmReset;
+    double masterVol = 1.0;
+
+    // 布局（释放原底部 30px 提示条空间：CH 从 562 扩展至 594，BottomNav 与左下 StatusBar 齐平于 y=684）
+    public const double CX = 250; public const double CY = 84; public const double CW = 754; public const double CH = 594;
+    public const double RX = 1010; public const double LX = 8;
+
+    public static string[] NavTop = new string[] { "地图挂机", "地图传送", "首领巢穴", "世界首领", "无尽回廊", "英灵塔", "竞技场", "押运", "行会", "烽火城" };
+    public static string[] NavTop2 = new string[] { "排行榜", "寻宝", "每日福利", "转生", "内功", "技能", "宝石", "图鉴", "成就", "称号" };
+    public static string[] NavBot = new string[] { "背包", "仓库", "铁匠铺", "回收", "商店", "邮箱", "战斗统计", "帮助", "设置" };
+    public const int PBag = 20; public const int PWh = 21; public const int PForge = 22; public const int PRecycle = 23; public const int PShop = 24;
+    public const int PMail = 25; public const int PStats = 26; public const int PHelp = 27; public const int PSet = 28;
+
+    public void Start(GuiHost h) {
+        bool ready = false;
+        this.StartCore();
+        try {
+            KitWin.Init(h, AppId);
+            if (this.simReq) { h.RequestStop(); }
+            ready = true;
+        } finally {
+            if (!ready) { Snap.Close(); Sfx.Shutdown(); }
+        }
+    }
+    bool simReq; bool tourDone;
+    void StartCore() {
+        bool ready = false;
+        try {
+        Boot.Init(AppId);
+        LangData.Register();
+        Tr.Init(AppId);
+        this.lastLang = Tr.Code();
+        if (Tr.NeedsPick()) { this.screen = 3; }
+        this.fx = new Kit.Fx();
+        this.danmaku = new List<LgDanmaku>();
+        this.slotInfos = new LgSlotInfo[3];
+        this.monoSw = Stopwatch.StartNew();
+        this.tour = Environment.GetEnvironmentVariable("LG_TOUR");
+        bool tr = this.tour != null && this.tour != "";
+        this.store = new LgSaveStore(tr ? AppId + "-tour" : AppId, 0);
+        this.RefreshSlots();
+        for (int i = 0; i < 3; i = i + 1) {
+            if (this.slotInfos[i] != null) {
+                if (this.slotInfos[i].status == 1) { this.ToastCol(Tr.T("save.tampered.bak", "检测到存档异常，已从加密备份恢复"), 0xFFFFB27A, 2); }
+                else if (this.slotInfos[i].status == 2) { this.ToastCol(Tr.T("save.tampered.fail", "存档校验失败（疑似被修改或非本机存档），无法读取"), 0xFFFF6A5A, 2); }
+                else if (this.slotInfos[i].status == 4) { this.ToastCol(Tr.T("save.rollback", "检测到存档回档（S/L），已拒绝加载该槽位"), 0xFFFF6A5A, 2); }
+            }
+        }
+        this.nameSeed = (int)(DateTime.GetCurrentUnixMilliseconds() % 997L);
+        string sim = Environment.GetEnvironmentVariable("LG_SIM");
+        if (sim != null && sim != "") {
+            string c = Environment.GetEnvironmentVariable("LG_SIM_CLS");
+            LgSim.Run(Convert.ToDouble(sim), c == null || c == "" ? 0 : Convert.ToInt32(c));
+            this.simReq = true;
+        }
+        string simDays = Environment.GetEnvironmentVariable("LG_SIM_DAYS");
+        if (simDays != null && simDays != "") {
+            string c = Environment.GetEnvironmentVariable("LG_SIM_CLS");
+            LgSim.RunDays(Convert.ToInt32(simDays), c == null || c == "" ? 0 : Convert.ToInt32(c));
+            this.simReq = true;
+        }
+        ready = true;
+        } finally {
+            if (!ready) { Snap.Close(); Sfx.Shutdown(); }
+        }
+    }
+    void RefreshSlots() {
+        if (this.store == null) { return; }
+        if (this.slotInfos == null) { this.slotInfos = new LgSlotInfo[3]; }
+        for (int i = 0; i < 3; i = i + 1) { this.slotInfos[i] = this.store.PeekSlot(i); }
+    }
+    string GenName() { return LgData.PName(this.nameSeed % 20, (this.nameSeed / 20) % 20, -1); }
+    string lastLang;
+    // 语言切换：刷新角色名、清掉旧语言的日志（新日志按新语言生成）
+    void LangChanged() {
+        this.lastLang = Tr.Code();
+        if (this.g != null) {
+            this.g.RefreshName();
+            this.g.hlog.Clear(); this.g.hlogCol.Clear(); this.g.hlogKind.Clear();
+            this.g.chat.Clear(); this.g.chatCol.Clear(); this.g.chatKind.Clear();
+            this.g.mobs.Clear(); this.g.target = null;
+            if (this.g.duel != null && this.g.duel.result != 0) { this.g.duel = null; this.duelShow = false; }
+        }
+        this.fx.texts.Clear();
+        if (this.danmaku != null) { this.danmaku.Clear(); }
+    }
+
+    void NewHero(int cls) {
+        this.store.SelectSlot(this.activeSlot);
+        this.store.Reset();
+        this.g = new LgGame((int)(DateTime.GetCurrentUnixMilliseconds() % 1000000L) + 5 + this.activeSlot * 131, cls, this.GenName());
+        this.g.nA = this.nameSeed % 20; this.g.nB = (this.nameSeed / 20) % 20; this.g.RefreshName();
+        this.g.GoMap(0);
+        this.g.Broadcast(Tr.F("bc.welcome", "【系统】欢迎 {0} 加入赤焰远征！（本服其余角色均为 AI 模拟）", this.g.name), 0xFFFFD04A);
+        this.offlineText = null;
+        this.screen = 2; this.page = 0; this.pageT = 0;
+        this.goldShown = this.g.gold;
+        this.Save();
+        this.RefreshSlots();
+    }
+    void ContinueSlot(int slotIdx) {
+        this.activeSlot = slotIdx;
+        this.store.SelectSlot(slotIdx);
+        if (this.store.status == 4) {
+            this.ToastCol(Tr.T("save.rollback", "检测到存档回档（S/L），已拒绝加载该槽位"), 0xFFFF6A5A, 2);
+            this.RefreshSlots();
+            return;
+        }
+        if (this.store.status == 2) {
+            this.ToastCol(Tr.T("save.tampered.fail", "存档校验失败（疑似被修改或非本机存档），无法读取"), 0xFFFF6A5A, 2);
+            this.RefreshSlots();
+            return;
+        }
+        this.g = new LgGame(7 + this.nameSeed + slotIdx * 37, this.store.GetInt("cls", 0), "");
+        double off = this.g.Load(this.store);
+        this.masterVol = this.g.savedMasterVol;
+        Sfx.sfxGain = this.g.savedSfxVol;
+        Audio.SetVolume(Sfx.Muted() ? 0 : this.masterVol);
+        this.g.GoMap(this.g.map);
+        this.g.Broadcast(Tr.F("bc.welcomeback", "【系统】欢迎回来，{0}。", this.g.name), 0xFFFFD04A);
+        this.offlineText = null;
+        if (this.g.clockRollback) { this.ToastCol(Tr.T("save.clockback", "检测到系统时间回拨，离线收益已暂停"), 0xFFFFB27A, 2); }
+        else if (off >= 120) { this.offlineText = this.g.Offline(off); this.offlineSec = off; }
+        this.screen = 2; this.page = 0;
+        this.goldShown = this.g.gold;
+        this.Save();
+        this.RefreshSlots();
+    }
+    void Save() {
+        if (this.screen == 2 && this.g != null) {
+            this.g.savedMasterVol = this.masterVol;
+            this.g.savedSfxVol = Sfx.sfxGain;
+            this.g.Save(this.store);
+            this.g.SyncMemGuard();
+        }
+    }
+    void Go(int p) {
+        if (this.g != null && !this.g.PageOpen(p)) {
+            this.ToastCol(Tr.F("nav.locked", "该玩法需达到 {0} 后开放", this.g.PageLockText(p)), 0xFFFFB27A, 2);
+            return;
+        }
+        if (p != this.page) { this.page = p; this.pageT = 0; this.sel = -1; this.listPage = 0; this.inspectNpc = -1; this.bookPage = 0; this.langDropOpen = false; this.fx.texts.Clear(); this.fx.parts.Clear(); }
+    }
+
+    public void Event(GuiHost h, int kind, int code) {
+        if (kind == 2 && code == 0) { this.clicked = true; }
+        if (kind == 2 && code == 1) { this.rclicked = true; }
+        if (KitWin.Key(kind, code)) { return; }
+        if (kind != 4) { return; }
+        if (code == 123 || code == 192) { this.bossKey = !this.bossKey; Sfx.ToggleMute(); return; }
+        if (this.bossKey) { return; }
+        if (code == 27 && this.langDropOpen) { this.langDropOpen = false; return; }
+        if (this.screen == 2 && this.g != null && this.g.duel != null && (this.g.InDuel() || this.duelShow)) {
+            if (this.g.InDuel()) {
+                if (code == 32) {
+                    if (this.g.DuelUlt()) { this.fx.Burst(CX + 558, CY + 240, 34, LgData.ClsColor[this.g.cls], 280, 3); Sfx.Win(); }
+                    this.g.SyncMemGuard(); return;
+                }
+                if (code == 81) {
+                    double hp0 = this.g.duel.a.hp;
+                    if (this.g.DuelPot()) { this.fx.Burst(CX + 178, CY + 250, 24, 0xFF68E898, 220, 3); this.fx.Text(CX + 178, CY + 204, "+" + LgData.N(this.g.duel.a.hp - hp0), 0xFF7FE08A, 20); Sfx.Coin(); }
+                    this.g.SyncMemGuard(); return;
+                }
+                if (code == 13) { this.g.RunDuel(); this.g.SyncMemGuard(); return; }
+            } else if (code == 13 || code == 27) {
+                this.duelShow = false; this.g.duel = null; return;
+            }
+        }
+        if (code == 27) {
+            if (this.screen == 2) {
+                if (this.page != 0) { this.Go(0); } else { this.Save(); this.RefreshSlots(); this.ClearDanmaku(); this.screen = 0; }
+            } else if (this.screen == 1) { this.screen = 0; } else { h.RequestStop(); }
+        } else if (code == 77) { Sfx.ToggleMute(); }
+        else if (this.screen == 2) {
+            if (code == 66) { this.Go(PBag); } else if (code == 70) { this.Go(PForge); } else if (code == 72) { this.Go(0); }
+        }
+    }
+    public void FixedUpdate(GuiHost h, int dt) { }
+    public void Update(GuiHost h, int dms) {
+        KitWin.Update();
+        double dt = Math.Min(0.05, Math.Max(0.001, dms / 1000.0));
+        bool isTour = this.tour != null && this.tour != "";
+        if (!isTour) {
+            long nowMs = DateTime.GetCurrentUnixMilliseconds();
+            double monoMs = this.monoSw != null ? this.monoSw.ElapsedMilliseconds() : (double)nowMs;
+            if (this.lastWallMs <= 0) {
+                this.lastWallMs = nowMs; this.wallWinMs = nowMs;
+                this.lastMonoMs = monoMs; this.monoWinMs = monoMs;
+                this.simAccum = 0; this.kernelSimAccum = 0;
+                if (this.store != null) { this.lastKernelSec = this.store.ProbeKernelTime(); }
+            } else {
+                double wallDt = (double)(nowMs - this.lastWallMs) / 1000.0;
+                double monoDt = (monoMs - this.lastMonoMs) / 1000.0;
+                this.lastWallMs = nowMs; this.lastMonoMs = monoMs;
+                if (wallDt < 0 || wallDt > 10.0 || monoDt < 0 || monoDt > 10.0) {
+                    this.wallWinMs = nowMs; this.monoWinMs = monoMs; this.simAccum = 0;
+                    if (wallDt < 0 && this.speedWarnCd <= 0) { this.ToastCol(Tr.T("save.clockback", "检测到系统时间回拨，离线收益已暂停"), 0xFFFFB27A, 2); this.speedWarnCd = 8.0; }
+                } else {
+                    double realDt = Math.Min(wallDt, monoDt);
+                    double cap = Math.Max(0.001, realDt * 1.12);
+                    if (dt > cap) { dt = cap; }
+                    if (this.speedThrottleT > 0) {
+                        this.speedThrottleT = this.speedThrottleT - realDt;
+                        if (dt > 0.002) { dt = 0.002; }
+                    }
+                    this.simAccum = this.simAccum + dt;
+                    this.kernelSimAccum = this.kernelSimAccum + dt;
+                    double wallWin = (double)(nowMs - this.wallWinMs) / 1000.0;
+                    double monoWin = (monoMs - this.monoWinMs) / 1000.0;
+                    double realWin = Math.Min(wallWin, monoWin);
+                    if (Math.Max(wallWin, monoWin) >= 2.0) {
+                        if (this.simAccum > realWin * 1.25 + 0.35) {
+                            dt = 0.001;
+                            this.speedThrottleT = Math.Max(this.speedThrottleT, 10.0);
+                            if (this.speedWarnCd <= 0) { this.ToastCol(Tr.T("anti.speed", "检测到挂机加速异常，已触发反加速保护"), 0xFFFF6A5A, 2); this.speedWarnCd = 8.0; }
+                        }
+                        this.wallWinMs = nowMs; this.monoWinMs = monoMs; this.simAccum = 0;
+                    }
+                    if (this.kernelSimAccum >= 12.0 && this.store != null) {
+                        long kSec = this.store.ProbeKernelTime();
+                        if (kSec > 1700000000L && this.lastKernelSec > 1700000000L) {
+                            double kDelta = (double)(kSec - this.lastKernelSec);
+                            if (kDelta >= 0 && this.kernelSimAccum > kDelta * 1.40 + 3.0) {
+                                dt = 0.001;
+                                this.speedThrottleT = 15.0;
+                                if (this.speedWarnCd <= 0) { this.ToastCol(Tr.T("anti.kernel", "检测到时钟内核漂移异常，已强制限速保护"), 0xFFFF6A5A, 2); this.speedWarnCd = 10.0; }
+                            }
+                        }
+                        if (kSec > 1700000000L) { this.lastKernelSec = kSec; }
+                        this.kernelSimAccum = 0;
+                    }
+                }
+            }
+            if (this.speedWarnCd > 0) { this.speedWarnCd = this.speedWarnCd - dt; }
+        }
+        this.mx = G.MouseX(h.MouseX()); this.my = G.MouseY(h.MouseY());
+        if (Environment.GetEnvironmentVariable("LG_DBG") == "1") { Console.WriteLine("upd " + LgData.I(this.tourStep) + " " + LgData.Dec(this.tourWait)); }
+        this.Advance(dt);
+        if (isTour) { this.Tour(h, dt); }
+    }
+    void Advance(double dt) {
+        if (Tr.Code() != this.lastLang) { this.LangChanged(); }
+        this.time = this.time + dt; LgUi.time = this.time;
+        this.pageT = this.pageT + dt;
+        this.fx.Update(dt);
+        this.UpdateDanmaku(dt);
+        this.bigT = this.bigT + dt; this.treasureT = this.treasureT + dt;
+        if (this.auraT > 0) { this.auraT = Math.Max(0, this.auraT - dt); }
+        if (this.forgeFxT > 0) { this.forgeFxT = Math.Max(0, this.forgeFxT - dt); }
+        if (this.screen != 2) { return; }
+        bool isTour = this.tour != null && this.tour != "";
+        if (!isTour && !this.g.CheckMemGuard()) {
+            this.ToastCol(Tr.T("anti.mem", "检测到异常数据篡改，已阻止写入污染存档"), 0xFFFF6A5A, 2);
+            this.g.SyncMemGuard();
+        }
+        if (this.offlineText == null) { this.g.Tick(dt); }
+        if (this.g.duel != null && this.duelShow) {
+            LgDuel dl = this.g.duel;
+            if (dl.lastHitA > 0) {
+                double jx = (this.fx.rng.Unit() - 0.5) * 34;
+                this.fx.Text(CX + 566 + jx, CY + 208, "-" + LgData.N(dl.lastHitA), dl.critA ? 0xFFFFD04A : 0xFFFFF4E0, dl.critA ? 24 : 17);
+                if (dl.critA) { this.fx.Burst(CX + 560, CY + 236, 12, 0xFFFFD04A, 200, 2.4); if (this.g.shakeOn) { this.fx.Shake(2.5); } }
+                dl.lastHitA = 0; dl.critA = false;
+            }
+            if (dl.lastHitB > 0) {
+                double jx = (this.fx.rng.Unit() - 0.5) * 30;
+                this.fx.Text(CX + 178 + jx, CY + 210, "-" + LgData.N(dl.lastHitB), LgUi.Red, 16);
+                dl.lastHitB = 0;
+            }
+        }
+        this.goldShown = Ease.Approach(this.goldShown, this.g.gold, 8, dt);
+        if (Math.Abs(this.goldShown - this.g.gold) < 1) { this.goldShown = this.g.gold; }
+        this.Drain();
+        this.CheckQuest();
+        this.g.SyncMemGuard();
+        this.saveT = this.saveT + dt;
+        double inv = Math.Max(10, this.g.saveInterval);
+        if (this.g.needImmediateSave || this.saveT >= inv) { this.saveT = 0; this.Save(); }
+    }
+
+    void Big(string a, string b, int c) { this.bigText = a; this.bigSub = b; this.bigCol = c; this.bigT = 0; }
+
+    // 挂机地图在屏幕上的位置
+    public const double MX0 = 262; public const double MY0 = 128;
+    void Drain() {
+        bool onMap = this.page == 0 && !(this.g.duel != null && (this.g.InDuel() || this.duelShow));
+        bool heavy = this.fx.parts.Count > 300;
+        for (int i = 0; i < this.g.events.Count; i = i + 1) {
+            LgEvent e = this.g.events[i];
+            int k = e.kind;
+            double sx = MX0 + e.x * 0.66; double sy = MY0 + 20 + e.y;
+            if (k == LgGame.EHit) {
+                if (onMap && (this.g.dmgTextMode == 0 || (this.g.dmgTextMode == 1 && e.i == 1))) {
+                    int c = e.i == 1 ? 0xFFFFD04A : (e.i == 2 ? 0xFF8AE08A : 0xFFFFF4E0);
+                    this.fx.Text(sx + (this.fx.rng.Unit() - 0.5) * 20, sy - 30, LgData.N(e.v), c, e.i == 1 ? 20 : 15);
+                    if (e.i == 1) { this.fx.Burst(sx, sy - 10, 8, 0xFFFFD04A, 160, 2.2); }
+                }
+                if (e.i == 1 && !this.g.quietCombat) { Sfx.Deal(); }
+            } else if (k == LgGame.EHurt) {
+                if (onMap && this.g.dmgTextMode == 0) { this.fx.Text(sx, sy - 44, "-" + LgData.N(e.v), LgUi.Red, 14); }
+            } else if (k == LgGame.EKill) {
+                if (onMap) { this.fx.Burst(sx, sy - 10, 12, 0xFFF0C060, 200, 2.4); }
+                if (!this.g.quietCombat) { Sfx.Coin(); }
+            } else if (k == LgGame.EDrop) {
+                int rc = LgData.RarColor[e.i];
+                if (onMap && e.i >= this.g.beamMinRar) { this.fx.Burst(sx, sy, 10 + e.i * 6, rc, 220, 3); this.fx.Text(sx, sy - 60, LgData.T("rar", LgData.Rar, e.i) + "·" + e.s, rc, e.i >= 3 ? 18 : 14); }
+                if (e.i >= 4) {
+                    this.fx.Flash(rc, 0.5); Sfx.Win();
+                    this.Big(Tr.T("big.drop", "极品掉落"), LgData.T("rar", LgData.Rar, e.i) + "·" + e.s, rc);
+                    this.ToastCol(Tr.T("big.drop", "极品掉落") + " · " + LgData.T("rar", LgData.Rar, e.i) + "·" + e.s, rc, 1);
+                }
+            } else if (k == LgGame.ELevel) {
+                this.auraT = 1.65; this.auraDur = 1.65; this.auraCol = 0xFFFFD86A;
+                this.fx.Burst(130, 300, 30, 0xFFFFE08A, 300, 3.5); this.fx.Flash(0xFFFFE08A, 0.35);
+                if (onMap) {
+                    double hx = MX0 + this.g.hx * 0.66; double hy = MY0 + 20 + this.g.hy;
+                    this.fx.Text(hx, hy - 74, Tr.F("vfx.levelup", "灵气灌体 · {0}级", LgData.I((int)e.v)), 0xFFFFE47A, 18);
+                }
+                this.ToastCol(Tr.F("toast.levelup", "升级！当前 {0} 级", LgData.I((int)e.v)), 0xFFFFE07A, 1);
+                Sfx.Total();
+            } else if (k == LgGame.EDeath) {
+                this.fx.Flash(0xFFFF2020, 0.7); Sfx.Lose();
+                this.ToastCol(Tr.F("toast.died", "被 {0} 击败：可换低级地图，或去铁匠铺强化装备", e.s), 0xFFFF6A5A, 2);
+            } else if (k == LgGame.EToast) {
+                this.Toast(e.s);
+            } else if (k == LgGame.ESkill) {
+                if (onMap) {
+                    int c = LgData.ClsColor[this.g.cls];
+                    double r = e.v == 2 ? 140 : 70;
+                    this.fx.Burst(sx, sy, e.v >= 1 ? 30 : 14, c, 260 + r, 3);
+                    if (this.g.dmgTextMode < 2 && e.i >= 0 && e.i < LgData.Skill.Length) { this.fx.Text(sx, sy - 50, LgData.T("skill", LgData.Skill, e.i), c, 15); }
+                    if (e.v >= 1 && this.g.shakeOn) { this.fx.Shake(3); }
+                }
+                if (!this.g.quietCombat) { Sfx.Bomb(); }
+            } else if (k == LgGame.EBig) {
+                if (e.i == 0 && !heavy) { this.auraT = 2.0; this.auraDur = 2.0; this.auraCol = 0xFFFF6A2A; this.Big(e.s, Tr.F("big.rebirthsub", "等级上限提升至 {0}", LgData.I(this.g.LevelCap())), 0xFFFFD04A); this.fx.Confetti(640, 720, 140, 900); Sfx.Win(); }
+                else if (e.i == 2 && !heavy) { this.auraT = 2.0; this.auraDur = 2.0; this.auraCol = 0xFF7AD8FF; this.Big(e.s, Tr.F("big.realmsub2", "等级上限提升至 {0} · 主属性 +6% 生命 +8%", LgData.I(this.g.EffectiveCap())), 0xFF7AD8FF); this.fx.Confetti(640, 720, 120, 820); Sfx.Win(); }
+                else if (e.v > 0) { if (!heavy) { this.fx.Confetti(627, 700, 80, 600); } Sfx.Win(); }
+                else { Sfx.Lose(); }
+            } else if (k == LgGame.EAch) {
+                this.ToastCol(Tr.F("toast.ach", "成就达成「{0}」元宝 +{1}", LgData.T("ach", LgData.Ach, e.i), LgData.I(LgData.AchGem[e.i])), LgUi.Gold, 1);
+                this.fx.Burst(640, 100, 30, LgUi.Gold, 260, 3); Sfx.Total();
+            }
+        }
+        this.g.events.Clear();
+    }
+
+    // ---------------- 绘制 ----------------
+    public void Render(GuiHost h, Canvas c, double alpha) { this.Frame(c, h.StageWidth(), h.StageHeight()); }
+    void Frame(Canvas c, int sw, int sh) {
+        G.Begin(c, sw, sh);
+        Ui.Begin(this.mx, this.my, this.clicked, this.rclicked, this.time);
+        this.clicked = false; this.rclicked = false;
+        if (this.bossKey) { this.BossScreen(); return; }
+        G.tx = G.tx + this.fx.shakeX * G.k; G.ty = G.ty + this.fx.shakeY * G.k;
+        LgArt.MainBg();
+        this.tipItem = null;
+        bool dropOpen = this.langDropOpen;
+        bool click0 = Ui.clicked;
+        if (dropOpen) { Ui.clicked = false; }
+        if (this.screen == 3) { this.LangPick(); }
+        else if (this.screen == 0) { this.Cover(); this.DrawDanmaku(); }
+        else if (this.screen == 1) { this.Create(); }
+        else {
+            bool modal = this.offlineText != null;
+            if (modal) { Ui.clicked = false; }
+            this.TopNav();
+            this.LeftPanel();
+            this.RightPanel();
+            this.BottomNav();
+            this.Center();
+            this.QuestBar();
+            this.QuestFocus();
+            this.DrawBig();
+            this.DrawDanmaku();
+            if (this.tipItem != null) { this.ItemTip(this.tipItem, this.tipX, this.tipY, this.tipCompare); }
+            if (modal && !dropOpen) { Ui.clicked = click0; this.Offline(); }
+        }
+        if (dropOpen) { Ui.clicked = click0; this.DrawLangDropdownOverlay(); }
+        if (this.screen == 2 && this.g != null) { this.g.SyncMemGuard(); }
+        this.fx.Draw();
+        Ui.DrawTip();
+        this.fx.DrawFlash();
+    }
+
+    // 顶层语言下拉浮层（2 列 × 8 行 = 16 语言，Esc 或点击外部关闭）
+    void DrawLangDropdownOverlay() {
+        double pw = 420; double ph = 276;
+        double px = this.langDropX;
+        double py = this.langDropY + 34;
+        if (py + ph > 706) { py = this.langDropY - ph - 4; }
+        if (px + pw > 1268) { px = 1268 - pw; }
+        if (px < 12) { px = 12; }
+        if (py < 12) { py = 12; }
+        G.Shadow(px, py + 6, pw, ph, 8, 18, 0xE0000000);
+        G.RGrad(px, py, pw, ph, 8, 0xFA221810, 0xFA100B08);
+        G.RStroke(px, py, pw, ph, 8, 0xFFE8BE60, 1.6);
+        string cur = Tr.Code();
+        double cw = (pw - 24) / 2.0; double rh = 31;
+        for (int i = 0; i < Tr.Codes.Length; i = i + 1) {
+            int col = i / 8; int row = i % 8;
+            double ix = px + 10 + col * (cw + 4);
+            double iy = py + 10 + row * rh;
+            bool on = Tr.Codes[i] == cur;
+            bool hov = Ui.Hit(ix, iy, cw, rh - 3);
+            if (on) { G.RRect(ix, iy, cw, rh - 3, 5, 0xFF4A3218); G.RStroke(ix, iy, cw, rh - 3, 5, LgUi.Gold, 1.2); }
+            else if (hov) { G.RRect(ix, iy, cw, rh - 3, 5, 0xFF2C1E14); G.RStroke(ix, iy, cw, rh - 3, 5, 0xFF8A6838, 1.0); }
+            TL(ix + 10, iy + (rh - 3) / 2, Tr.Names[i], on ? 0xFFFFF4D2 : (hov ? 0xFFFFE4A8 : LgUi.Paper), 13, on, cw - 34);
+            if (on) { G.TextR(ix + cw - 10, iy + (rh - 3) / 2, "✓", LgUi.Gold, 13, true); }
+            if (hov && Ui.clicked) {
+                Ui.clicked = false;
+                Tr.Set(Tr.Codes[i]);
+                this.langDropOpen = false;
+                Sfx.Tick();
+                return;
+            }
+        }
+        if (Ui.clicked && !Ui.Hit(px, py, pw, ph)) {
+            Ui.clicked = false;
+            this.langDropOpen = false;
+        }
+    }
+
+    // 紧凑暗金语言下拉触发控件（单行 30px，替代原 170px 网格）
+    void DrawLangDropdownTrigger(double x, double y, double w) {
+        bool hov = Ui.Hit(x, y, w, 30);
+        G.RGrad(x, y, w, 30, 5, this.langDropOpen || hov ? 0xFF3A2816 : 0xFF1F150E, 0xFF120C08);
+        G.RStroke(x, y, w, 30, 5, this.langDropOpen ? LgUi.Gold : (hov ? 0xFFC89B48 : 0xFF5A4228), this.langDropOpen ? 1.5 : 1.1);
+        TL(x + 12, y + 15, Tr.Name(Tr.Code()), 0xFFFFF0D0, 13.5, true, w - 38);
+        G.TextR(x + w - 12, y + 15, this.langDropOpen ? "▲" : "▼", LgUi.Gold, 11, true);
+        if (hov && Ui.clicked) {
+            Ui.clicked = false;
+            this.langDropOpen = !this.langDropOpen;
+            this.langDropX = x; this.langDropY = y; this.langDropW = w;
+            Sfx.Tick();
+        }
+    }
+
+    // 带自适应字号的文字（外文更长）
+    public static void TL(double x, double y, string s, int c, double size, bool b, double maxW) { G.TextL(x, y, s, c, Tr.Fit(s, b ? maxW * 0.93 : maxW, size, Math.Max(8, size * 0.6)), b); }
+    public static void TC(double x, double y, string s, int c, double size, bool b, double maxW) { G.TextC(x, y, s, c, Tr.Fit(s, b ? maxW * 0.93 : maxW, size, Math.Max(8, size * 0.6)), b); }
+    public static void TR(double x, double y, string s, int c, double size, bool b, double maxW) { G.TextR(x, y, s, c, Tr.Fit(s, b ? maxW * 0.93 : maxW, size, Math.Max(8, size * 0.6)), b); }
+    // 胜负印章：中文两字用传统方印，其他语言用横向印章
+    public static void Stamp(double cx, double cy, double size, string text) {
+        if (Txt.Count(text) == 2 && LgData.Cjk()) { Ui.Seal(cx, cy, size, 1, text); return; }
+        double fs = Tr.Fit(text, size * 2.2, size * 0.32, 12);
+        double w = G.Measure(text, fs) + 40; double h = size * 0.62;
+        G.RRect(cx - w / 2, cy - h / 2, w, h, 8, 0xFFD3261E);
+        G.RStroke(cx - w / 2 + 5, cy - h / 2 + 5, w - 10, h - 10, 6, 0xFFFFE9D6, 2);
+        G.TextC(cx, cy, text, 0xFFFFEFE0, fs, true);
+    }
+    // 段落：自动缩字号直到不超过 maxLines 行，返回下一行 y
+    public static double WrapN(double x, double y, double w, string s, int col, double size, int maxLines) {
+        double sz = size;
+        while (sz > 9 && Tr.Wrap(s, w, sz).Count > maxLines) { sz = sz - 0.5; }
+        return LgArt.Wrap(x, y, w, s, col, sz, Math.Floor(sz * 1.38));
+    }
+    // 一排复选框：按实际文字宽度依次排列，返回被点中的序号（-1 无）
+    public static int CheckRow(double x, double y, double maxW, string[] opts, int on) {
+        double gap = 18;
+        double total = 0;
+        for (int i = 0; i < opts.Length; i = i + 1) { total = total + 22 + G.Measure(opts[i], 13) + gap; }
+        double k = total > maxW ? maxW / total : 1.0;
+        int hit = -1;
+        double xx = x;
+        for (int i = 0; i < opts.Length; i = i + 1) {
+            if (LgUi.Check(xx, y, opts[i], i == on)) { hit = i; }
+            xx = xx + (22 + G.Measure(opts[i], 13) + gap) * k;
+        }
+        return hit;
+    }
+    // ---------------- 外框 ----------------
+    double NavX(int i, int row) { return 8 + i * 100; }
+    int NavBadge(int row, int i) {
+        LgGame g = this.g;
+        if (row == 0) {
+            if (i == 3) { return g.WorldBossOpen() ? 1 : 0; }
+            if (i == 6) { return g.arenaTickets; }
+            if (i == 7) { return g.escEnd <= 0 ? 3 - g.escRuns : 0; }
+            if (i == 2) { int n = 0; for (int k = 0; k < 8; k = k + 1) { if (g.clock >= g.lairCd[k] && (g.level >= LgData.LairLv[k] - 5 || g.rb > 0)) { n = n + 1; } } return n; }
+        } else {
+            if (i == 2) { int n = g.signed ? 0 : 1; for (int k = 0; k < 5; k = k + 1) { if (!g.dailyClaim[k] && g.daily[k] >= g.DailyNeed[k]) { n = n + 1; } } return n; }
+            if (i == 3) { return (g.CanRebirth() || g.CanBreakRealm()) ? 1 : 0; }
+            if (i == 4) { return ((g.xiuwei >= g.InnerCost() && g.innerLv < 100) || g.CanAnyWuxingUp()) ? 1 : 0; }
+            if (i == 7) { return g.CodexUpgradeCount(); }
+            if (i == 1) { return (int)g.keys; }
+        }
+        return 0;
+    }
+    void TopNav() {
+        G.RGrad(-G.ox, 0, 1010 + G.ox, 82, 0, 0xD824170F, 0xE8100A07);
+        G.Rect(-G.ox, 80, 1010 + G.ox, 1.5, 0xFF7A582C);
+        G.Rect(-G.ox, 81.5, 1010 + G.ox, 1, 0x45FFE2A0);
+        for (int row = 0; row < 2; row = row + 1) {
+            string[] names = row == 0 ? NavTop : NavTop2;
+            for (int i = 0; i < 10; i = i + 1) {
+                int p = row * 10 + i;
+                double x = this.NavX(i, row); double y = 6 + row * 38;
+                bool open = this.g.PageOpen(p);
+                bool on = this.page == p;
+                bool hov = Ui.Hit(x, y, 96, 32);
+                string tex = on ? "assets/ui/btn_red.png" : "assets/ui/btn_bronze.png";
+                if (!LgArt.Img(tex, x, y, 96, 32)) {
+                    G.RGrad(x, y, 96, 32, 4, on ? 0xFF6A4420 : (hov ? 0xFF3A2818 : 0xFF261A10), on ? 0xFF3A2410 : 0xFF140E09);
+                }
+                if (on) { G.RStroke(x, y, 96, 32, 4, 0xFFFFDF8A, 1.4); }
+                else if (hov && open) { G.RRect(x + 2, y + 2, 92, 28, 3, 0x22FFE4A8); G.RStroke(x, y, 96, 32, 4, 0xFFC89B48, 1.2); }
+                LgArt.NavIcon(p, x + 15, y + 16, 10, this.time);
+                string nm = LgData.T(row == 0 ? "nav" : "nav2", names, i);
+                double nfs = Tr.Fit(nm, 62, 13.5, 8);
+                G.TextL(x + 30, y + 17, nm, 0xA8000000, nfs, true);
+                G.TextL(x + 29, y + 16, nm, !open ? 0xFF7A6A58 : (on ? 0xFFFFF4D2 : (hov ? 0xFFFFE8B0 : 0xFFE2CCA0)), nfs, true);
+                if (!open) {
+                    G.RRect(x + 1, y + 1, 94, 30, 4, 0x800A0705);
+                    string lk = this.g.PageLockText(p);
+                    G.RRect(x + 56, y + 17, 38, 13, 3, 0xDD1A1008);
+                    G.TextC(x + 75, y + 23.5, lk, 0xFFFFB27A, Tr.Fit(lk, 34, 9, 7), true);
+                } else {
+                    this.Badge(x + 88, y + 6, this.NavBadge(row, i));
+                }
+                if (hov && Ui.clicked) { Ui.clicked = false; Sfx.Tick(); this.Go(p); }
+            }
+        }
+    }
+    void Badge(double x, double y, int n) { LgUi.Badge(x, y, n); }
+    void BottomNav() {
+        double y = CY + CH + 6;
+        for (int i = 0; i < 9; i = i + 1) {
+            double x = CX + i * 84; double w = 80;
+            int p = PBag + i;
+            bool open = this.g.PageOpen(p);
+            bool on = this.page == p;
+            bool hov = Ui.Hit(x, y, w, 30);
+            string tex = on ? "assets/ui/btn_red.png" : "assets/ui/btn_bronze.png";
+            if (!LgArt.Img(tex, x, y, w, 30)) {
+                G.RGrad(x, y, w, 30, 4, on ? 0xFF6A4420 : (hov ? 0xFF3A2818 : 0xFF261A10), 0xFF140E09);
+            }
+            if (on) { G.RStroke(x, y, w, 30, 4, 0xFFFFDF8A, 1.4); }
+            else if (hov && open) { G.RRect(x + 2, y + 2, w - 4, 26, 3, 0x22FFE4A8); }
+            LgArt.NavIcon(p, x + 14, y + 15, 10, this.time);
+            string bn = LgData.T("navb", NavBot, i);
+            double bfs = Tr.Fit(bn, 48, 12.5, 8);
+            G.TextL(x + 28, y + 16, bn, 0xA8000000, bfs, true);
+            G.TextL(x + 27, y + 15, bn, !open ? 0xFF7A6A58 : (on ? 0xFFFFF4D2 : 0xFFE2CCA0), bfs, true);
+            if (!open) {
+                G.RRect(x + 1, y + 1, w - 2, 28, 4, 0x800A0705);
+                string lk = this.g.PageLockText(p);
+                G.RRect(x + w - 38, y + 15, 36, 13, 3, 0xDD1A1008);
+                G.TextC(x + w - 20, y + 21.5, lk, 0xFFFFB27A, Tr.Fit(lk, 32, 9, 7), true);
+            } else {
+                if (i == 0) { this.Badge(x + w - 8, y + 6, this.g.UpgradeCount()); }
+                if (i == 2) { int fn = (this.g.CanEvolveDragon() ? 1 : 0) + ((this.g.spiritStoneS + this.g.spiritStoneM + this.g.spiritStoneL) >= 5 ? 1 : 0); if (fn > 0) { this.Badge(x + w - 8, y + 6, fn); } }
+                if (i == 5) { this.Badge(x + w - 8, y + 6, this.g.UnclaimedMail()); }
+            }
+            if (hov && Ui.clicked) { Ui.clicked = false; Sfx.Tick(); this.Go(p); }
+        }
+        // 状态条（与 BottomNav 齐平于 y=684）
+        double sy = 684;
+        LgUi.Inset(LX, sy, 236, 30);
+        string st = this.g.InDuel() ? Tr.T("st.duel", "战斗中") : (this.g.deadT > 0 ? Tr.T("st.dead", "复活中") : (this.g.hunting ? Tr.F("st.hunt", "挂机中 · {0}", LgData.T("map", LgData.Map, this.g.map)) : Tr.T("st.idle", "空闲")));
+        G.Circle(LX + 14, sy + 15, 4 + Math.Sin(this.time * 5), this.g.hunting ? LgUi.Green : LgUi.Dim);
+        string stx = Tr.F("st.label", "状态：{0}", st);
+        TL(LX + 24, sy + 15, stx, this.g.hunting ? LgUi.Green : LgUi.Dim, 13, true, 204);
+    }
+
+    void LeftPanel() {
+        LgGame g = this.g;
+        double x = LX; double y = CY; double w = 236;
+        LgUi.Frame(x, y, w, 594);
+        LgArt.Portrait(g.cls, x + 10, y + 10, 72, 80, this.time);
+        if (this.auraT > 0) {
+            double ap = Ease.Clamp01(1.0 - this.auraT / Math.Max(0.1, this.auraDur));
+            double af = ap < 0.2 ? ap / 0.2 : (1.0 - (ap - 0.2) / 0.8);
+            G.Glow(x + 46, y + 50, 56 + ap * 24, this.auraCol, (int)(175 * af));
+            G.RStroke(x + 8 - ap * 4, y + 8 - ap * 4, 76 + ap * 8, 84 + ap * 8, 6, G.A(this.auraCol, 0.9 * af), 2.2);
+            G.Ring(x + 46, y + 50, 26 + ap * 34, G.A(0xFFFFF4D2, 0.75 * af), 1.6);
+        }
+        G.TextL(x + 92, y + 22, g.name, 0xFFFFE07A, 17, true);
+        string ttl = Tr.F("lp.title", "称号：{0}", g.title >= 0 ? LgData.T("title", LgData.Title, g.title) : Tr.T("ui.none", "无"));
+        G.TextL(x + 92, y + 44, ttl, g.title >= 0 ? LgData.TitleColor[g.title] : LgUi.Dim, Tr.Fit(ttl, 138, 12, 9), false);
+        string gld = Tr.F("lp.guild", "行会：{0}", g.guild >= 0 ? g.GuildName(g.guild) : Tr.T("ui.none", "无"));
+        G.TextL(x + 92, y + 62, gld, LgUi.Dim, Tr.Fit(gld, 138, 12, 9), false);
+        string clv = LgData.T("cls", LgData.Cls, g.cls) + " · " + LgData.T("realm", LgData.Realm, g.realm) + " · " + LgGame.ReqText(g.rb, g.level);
+        G.TextL(x + 92, y + 80, clv, LgData.ClsColor[g.cls], Tr.Fit(clv, 138, 11.5, 8.5), true);
+        double ey = y + 98;
+        double need = g.ExpNeed(g.level);
+        G.TextL(x + 10, ey + 6, Tr.T("stat.exp", "经验"), LgUi.Dim, Tr.Fit(Tr.T("stat.exp", "经验"), 30, 12, 8), false);
+        LgUi.Bar(x + 42, ey, w - 52, 12, g.exp / need, 0xFF8A6A1A, 0xFFFFD86A);
+        string expTxt = LgData.N(g.exp) + "/" + LgData.N(need);
+        G.TextC(x + 42 + (w - 52) / 2 + 1, ey + 7, expTxt, 0xD0000000, 10, true);
+        G.TextC(x + 42 + (w - 52) / 2, ey + 6, expTxt, 0xFFFFF8E8, 10, true);
+        LgFighter f = g.me;
+        double sy = ey + 26;
+        G.TextL(x + 10, sy, Tr.T("stat.hp", "生命"), 0xFFFF8A7A, 13, false); G.TextR(x + w - 10, sy, LgData.N(Math.Max(0, g.hp)) + " / " + LgData.N(f.maxHp), 0xFFFF8A7A, 13, true);
+        LgUi.Bar(x + 10, sy + 8, w - 20, 5, g.hp / f.maxHp, 0xFFA02A2A, 0xFFFF6A5A);
+        string[] k = new string[] { LgData.T("clsstat", LgData.ClsStat, g.cls), Tr.T("stat.def", "防御"), Tr.T("stat.mdef", "魔防"), Tr.T("stat.luck", "幸运"), Tr.T("stat.crit", "暴击"), Tr.T("stat.power", "战力") };
+        string[] v = new string[] { LgData.Rng2(f.mnMin, f.mnMax), LgData.Rng2(f.defMin, f.defMax), LgData.Rng2(f.mdefMin, f.mdefMax), "+" + LgData.N(f.luck), LgData.Pct(f.crit), LgData.N(g.Power()) };
+        int[] vc = new int[] { 0xFFFFC07A, 0xFF9ACBFF, 0xFFC09AFF, 0xFF7FE08A, 0xFFFFE07A, 0xFFFFB27A };
+        for (int i = 0; i < 6; i = i + 1) {
+            double yy = sy + 26 + i * 20;
+            G.TextL(x + 10, yy, k[i], LgUi.Dim, 13, false);
+            G.TextR(x + w - 10, yy, v[i], vc[i], 13, true);
+        }
+        double cy = sy + 156;
+        LgArt.Divider(x + w / 2, cy - 15, w - 28);
+        string[] ck = new string[] { Tr.T("cur.gold", "金币"), Tr.T("cur.ingot", "元宝"), Tr.T("cur.stones", "强化石"), Tr.T("cur.xw", "修为") };
+        string[] cv = new string[] { LgData.N(this.goldShown), LgData.N(g.ingot), LgData.N(g.stones), LgData.N(g.xiuwei) };
+        int[] cc = new int[] { 0xFFFFD04A, 0xFFFF8AC0, 0xFF9ACBFF, 0xFF8AE0C0 };
+        for (int i = 0; i < 4; i = i + 1) {
+            double xx = x + 10 + (i % 2) * 112; double yy = cy + (i / 2) * 20;
+            double vw = G.Measure(cv[i], 13);
+            TL(xx, yy, ck[i], LgUi.Dim, 12, false, 104 - vw - 6);
+            G.TextR(xx + 104, yy, cv[i], cc[i], 13, true);
+        }
+        if (LgUi.BtnC(x + 10, cy + 36, 104, 26, LgData.T("nav2", NavTop2, 2), true, 1)) { this.Go(12); }
+        if (LgUi.Btn(x + 122, cy + 36, 104, 26, g.CanBreakRealm() ? Tr.T("lp.canrealm", "可破境！") : (g.CanRebirth() ? Tr.T("lp.canrb", "可转生！") : LgData.T("nav2", NavTop2, 3)), true)) { this.Go(13); }
+        // 新手引导
+        double iy = cy + 72;
+        if (g.quest < QT.Length) {
+            double qa = Math.Sin(this.time * 4) * 0.5 + 0.5;
+            G.RRect(x + 6, iy, w - 12, 62, 4, 0xE0301E0E);
+            G.RStroke(x + 6, iy, w - 12, 62, 4, G.A(LgUi.Gold, 0.5 + 0.5 * qa), 1.5);
+            G.TextL(x + 14, iy + 12, Tr.F("guide.head", "新手引导 {0}", LgData.I(g.quest + 1) + "/" + LgData.I(QT.Length)), LgUi.Gold, 12, true);
+            WrapN(x + 14, iy + 20, w - 84, LgData.T("guide", QT, g.quest), 0xFFFFE8B0, 12, 2);
+            if (LgUi.BtnC(x + w - 64, iy + 8, 52, 22, Tr.T("ui.go", "前往"), true, 1)) { this.Go(QPage[g.quest]); }
+            iy = iy + 68;
+        }
+        // 信息流：只显示掉落、战斗与提示类关键信息
+        LgUi.Inset(x + 6, iy, w - 12, y + 594 - iy - 6);
+        G.TextL(x + 12, iy + 12, Tr.T("lp.feed", "获得与动态"), LgUi.Gold, 13, true);
+        double yy2 = iy + 28;
+        double feedMax = y + 584;
+        for (int i = g.hlog.Count - 1; i >= 0 && yy2 < feedMax; i = i - 1) {
+            string s = g.hlog[i];
+            if (g.hlogKind[i] == 0) { continue; }
+            int lc = Tr.Wrap(s, w - 26, 12).Count;
+            if (lc < 1) { lc = 1; }
+            if (yy2 - 6 + lc * 16 > feedMax) { break; }
+            yy2 = LgArt.Wrap(x + 12, yy2 - 6, w - 26, s, g.hlogCol[i], 12, 16) + 6;
+        }
+        for (int i = g.chat.Count - 1; i >= 0 && yy2 < feedMax; i = i - 1) {
+            if (g.chatKind[i] != 0 || g.chat[i].IndexOf(g.name) < 0) { continue; }
+            int lc = Tr.Wrap(g.chat[i], w - 26, 12).Count;
+            if (lc < 1) { lc = 1; }
+            if (yy2 - 6 + lc * 16 > feedMax) { break; }
+            yy2 = LgArt.Wrap(x + 12, yy2 - 6, w - 26, g.chat[i], g.chatCol[i], 12, 16) + 6;
+        }
+    }
+
+    void RightPanel() {
+        LgGame g = this.g;
+        double x = RX; double y = 6; double w = 262; double h = 708;
+        LgUi.Frame(x, y, w, h);
+        string[] tabs = new string[] { Tr.T("chat.all", "全部"), Tr.T("chat.bc", "播报"), Tr.T("chat.chat", "聊天") };
+        for (int i = 0; i < 3; i = i + 1) { if (LgUi.Tab(x + 8 + i * 82, y + 8, 78, 26, tabs[i], this.chatTab == i)) { this.chatTab = i; } }
+        string aiN = Tr.T("chat.ainote", "※ 本服其他角色均为 AI 模拟");
+        G.TextL(x + 10, y + 46, aiN, 0xFF7A6A5A, Tr.Fit(aiN, w - 20, 11, 8), false);
+        double top = y + 60; double bot = y + h - 70;
+        // 自底向上排列（遵循偏好设置：showAiChat / showSysBc）
+        List<int> idx = new List<int>();
+        for (int i = g.chat.Count - 1; i >= 0; i = i - 1) {
+            int kd = g.chatKind[i];
+            if (kd == 1 && !g.showAiChat) { continue; }
+            if (kd == 0 && !g.showSysBc) { continue; }
+            if (this.chatTab == 1 && kd != 0) { continue; }
+            if (this.chatTab == 2 && kd == 0) { continue; }
+            idx.Add(i);
+        }
+        double yy = top + 8;
+        int take = 0; double hsum = 0;
+        for (int j = 0; j < idx.Count; j = j + 1) {
+            double lines = Tr.Wrap(g.chat[idx[j]], g.chatKind[idx[j]] == 1 ? w - 42 : w - 22, 12).Count;
+            if (lines < 1) { lines = 1; }
+            if (hsum + lines * 17 + 4 > bot - top) { break; }
+            hsum = hsum + lines * 17 + 4; take = j + 1;
+        }
+        yy = bot - hsum;
+        for (int j = take - 1; j >= 0; j = j - 1) {
+            int i = idx[j];
+            int kd = g.chatKind[i];
+            if (kd == 1) {
+                G.RRect(x + 8, yy - 2, 18, 13, 3, 0xFF2A4A6A);
+                G.TextC(x + 17, yy + 4, "AI", 0xFFBFE0FF, 9, true);
+                yy = LgArt.Wrap(x + 30, yy - 4, w - 42, g.chat[i], g.chatCol[i], 12, 17) + 4;
+            } else {
+                yy = LgArt.Wrap(x + 10, yy - 4, w - 22, g.chat[i], g.chatCol[i], 12, 17) + 4;
+            }
+        }
+        // 快捷发言
+        G.Rect(x + 8, bot + 4, w - 16, 1, 0x605A4228);
+        string[] q = new string[] { Tr.T("chat.q0", "打招呼"), Tr.T("chat.q1", "求组队"), Tr.T("chat.q2", "问攻略"), Tr.T("chat.q3", "道谢") };
+        for (int i = 0; i < 4; i = i + 1) {
+            if (LgUi.Btn(x + 8 + (i % 2) * 124, bot + 12 + (i / 2) * 28, 120, 24, q[i], true)) { this.g.SayQuick(i); }
+        }
+    }
+
+    // ---------------- 中部路由 ----------------
+    void Center() {
+        LgUi.Frame(CX, CY, CW, CH);
+        double a = Ease.Clamp01(this.pageT * 5);
+        if (this.g.duel != null && (this.g.InDuel() || this.duelShow)) { this.PageDuel(); return; }
+        int p = this.page;
+        if (p == 0) { this.PageHunt(); } else if (p == 1) { this.PageMaps(); } else if (p == 2) { this.PageLair(); } else if (p == 3) { this.PageWorldBoss(); }
+        else if (p == 4) { this.PageCorridor(); } else if (p == 5) { this.PageTower(); } else if (p == 6) { this.PageArena(); } else if (p == 7) { this.PageEscort(); }
+        else if (p == 8) { this.PageGuild(); } else if (p == 9) { this.PageSiege(); } else if (p == 10) { this.PageRank(); } else if (p == 11) { this.PageTreasure(); }
+        else if (p == 12) { this.PageDaily(); } else if (p == 13) { this.PageRebirth(); } else if (p == 14) { this.PageInner(); } else if (p == 15) { this.PageSkill(); }
+        else if (p == 16) { this.PageGem(); } else if (p == 17) { this.PageCodex(); } else if (p == 18) { this.PageAch(); } else if (p == 19) { this.PageTitle(); }
+        else if (p == PBag) { this.PageBag(false); } else if (p == PWh) { this.PageBag(true); } else if (p == PForge) { this.PageForge(); } else if (p == PRecycle) { this.PageRecycle(); }
+        else if (p == PShop) { this.PageShop(); } else if (p == PMail) { this.PageMail(); } else if (p == PStats) { this.PageStats(); } else if (p == PHelp) { this.PageHelp(); } else { this.PageSettings(); }
+        if (a < 1) { G.RRect(CX + 2, CY + 2, CW - 4, CH - 4, 6, G.A(0xFF100C0A, 1 - a)); }
+    }
+    bool duelShow;
+
+    void DrawBig() {
+        if (this.bigText == null || this.bigT > 2.4) { return; }
+        double t = this.bigT;
+        double a = t < 0.15 ? t / 0.15 : (t > 1.9 ? (2.4 - t) / 0.5 : 1.0);
+        double sc = 0.7 + 0.3 * Ease.OutBack(Math.Min(1, t / 0.3));
+        double cy = CY + 200;
+        G.Rect(CX, cy - 46, CW, 92, G.A(0xC0000000, a));
+        G.Rect(CX, cy - 46, CW, 2, G.A(this.bigCol, a)); G.Rect(CX, cy + 44, CW, 2, G.A(this.bigCol, a));
+        G.TextC(CX + CW / 2 + 2, cy - 8 + 2, this.bigText, G.A(0xFF000000, a * 0.7), 40 * sc, true);
+        G.TextC(CX + CW / 2, cy - 8, this.bigText, G.A(this.bigCol, a), 40 * sc, true);
+        G.TextC(CX + CW / 2, cy + 28, this.bigSub, G.A(LgUi.Paper, a), 15, false);
+    }
+    public void Stop(GuiHost h) {
+        try {
+            this.Save();
+        } finally {
+            Snap.Close();
+            Sfx.Shutdown();
+        }
+    }
+    // 无窗口驱动（屏幕锁定时巡演/自测用）：直接推进逻辑，截图走离屏画布
+    public void Headless() {
+        try {
+            this.StartCore();
+            if (this.simReq) { return; }
+            int n = 0;
+            while (!this.tourDone && n < 20000) { this.Advance(1.0 / 30.0); this.Tour(null, 1.0 / 30.0); n = n + 1; }
+        } finally {
+            this.Stop(null);
+        }
+    }
+
+    // ---------------- 巡演截图（LG_TOUR=目录） ----------------
+    void Shot(string n) {
+        if (!Snap.Offscreen()) { Snap.Window(this.tour + "/" + n + ".png"); return; }
+        Canvas c = Snap.BeginOff(1280, 720);
+        this.Frame(c, 1280, 720);
+        Snap.EndOff(this.tour + "/" + n + ".zpx", 1280, 720);
+    }
+    void Fast(double sec) {
+        double t = 0;
+        while (t < sec) { this.g.Tick(0.1); t = t + 0.1; if (((int)(t * 10)) % 600 == 0) { LgSim.Policy(this.g, false); } }
+        this.g.events.Clear();
+        this.CheckQuest();
+        this.goldShown = this.g.gold;
+        this.fx.parts.Clear();
+        this.fx.texts.Clear();
+    }
+    void Tour(GuiHost h, double dt) {
+        this.tourWait = this.tourWait - dt;
+        if (this.tourWait > 0) { return; }
+        int s = this.tourStep;
+        this.tourStep = this.tourStep + 1;
+        if (s == 0) { this.tourWait = 1.4; }
+        else if (s == 1) { this.Shot("lg-01-cover"); this.screen = 3; this.tourWait = 0.4; this.tourStep = 80; }
+        else if (s == 80) { this.Shot("lg-01b-lang"); this.screen = 1; this.newCls = 1; this.tourWait = 0.6; this.tourStep = 2; }
+        else if (s == 2) { this.Shot("lg-02-create"); this.activeSlot = 0; this.NewHero(0); this.g.tourUnlockAll = true; this.tourWait = 3.0; }
+        else if (s == 3) { this.Shot("lg-03-hunt"); this.Fast(240); this.tourWait = 0.1; }
+        else if (s == 4) { this.tourWait = 0.1; }
+        else if (s == 5) { this.g.autoRecycle = -1; this.Fast(3600); this.g.autoRecycle = 1; this.Go(PBag); this.mx = CX + 270 + 23; this.my = CY + 88 + 23; this.tourWait = 0.6; }
+        else if (s == 50) { }
+        else if (s == 6) { this.Shot("lg-04-bag"); this.mx = 0; this.my = 0; this.g.AutoEquip(); this.g.RecycleBag(1); this.Go(0); this.tourWait = 2.0; this.tourStep = 60; }
+        else if (s == 60) { this.Shot("lg-05-hunt-1h"); this.Go(PForge); this.tourWait = 0.5; this.tourStep = 7; }
+        else if (s == 7) { this.Shot("lg-06-forge"); this.forgeTab = 4; this.tourWait = 0.3; this.tourStep = 83; }
+        else if (s == 83) { this.Shot("lg-06b-rune"); this.forgeTab = 0; this.Go(0); this.g.FightMapBoss(this.g.map); this.duelShow = true; this.tourWait = 2.5; this.tourStep = 8; }
+        else if (s == 8) { this.Shot("lg-07-duel"); this.g.RunDuel(); this.tourWait = 0.5; }
+        else if (s == 9) { this.Shot("lg-08-duel-end"); this.duelShow = false; this.g.duel = null; this.Go(1); this.tourWait = 0.5; }
+        else if (s == 10) { this.Shot("lg-09-maps"); this.Go(2); this.tourWait = 0.5; }
+        else if (s == 11) { this.Shot("lg-10-lair"); this.Go(6); this.tourWait = 0.5; }
+        else if (s == 12) { this.Shot("lg-11-arena"); this.Go(7); this.tourWait = 0.5; }
+        else if (s == 13) { this.Shot("lg-12-escort"); this.Go(4); this.tourWait = 0.5; }
+        else if (s == 14) { this.Shot("lg-13-corridor"); this.corTab = 1; this.tourWait = 0.3; this.tourStep = 87; }
+        else if (s == 87) { this.Shot("lg-13b-secret"); this.corTab = 0; this.Go(10); this.rankPageTab = 0; this.tourWait = 0.5; this.tourStep = 15; }
+        else if (s == 15) { this.Shot("lg-14-rank"); this.inspectNpc = 0; this.tourWait = 0.4; this.tourStep = 81; }
+        else if (s == 81) { this.Shot("lg-14b-inspect"); this.inspectNpc = -1; this.rankPageTab = 1; this.tourWait = 0.3; this.tourStep = 88; }
+        else if (s == 88) { this.Shot("lg-14c-hall"); this.rankPageTab = 0; this.Go(12); this.tourWait = 0.5; this.tourStep = 16; }
+        else if (s == 16) { this.Shot("lg-15-daily"); this.Fast(4 * 3600); LgSim.Policy(this.g, true); this.g.events.Clear(); this.fx.parts.Clear(); this.Go(8); this.guildTab = 0; this.tourWait = 0.6; }
+        else if (s == 17) { this.Shot("lg-16-guild"); this.guildTab = 1; this.tourWait = 0.3; this.tourStep = 89; }
+        else if (s == 89) { this.Shot("lg-16b-mentor"); this.guildTab = 0; this.Go(9); this.siegeTab = 0; this.tourWait = 0.5; this.tourStep = 18; }
+        else if (s == 18) { this.Shot("lg-17-siege"); this.siegeTab = 1; this.tourWait = 0.3; this.tourStep = 90; }
+        else if (s == 90) { this.Shot("lg-17b-banks"); this.siegeTab = 2; this.tourWait = 0.3; this.tourStep = 91; }
+        else if (s == 91) { this.Shot("lg-17c-altar"); this.siegeTab = 0; this.Go(11); this.tourWait = 0.5; this.tourStep = 19; }
+        else if (s == 19) { this.Shot("lg-18-treasure"); this.Go(16); this.tourWait = 0.5; }
+        else if (s == 20) { this.Shot("lg-19-gem"); this.gemPageTab = 1; this.tourWait = 0.4; this.tourStep = 82; }
+        else if (s == 82) { this.Shot("lg-19b-book"); this.gemPageTab = 0; this.Go(17); this.codexTab = 0; this.tourWait = 0.5; this.tourStep = 21; }
+        else if (s == 21) { this.Shot("lg-20-codex"); this.codexTab = 2; this.tourWait = 0.3; this.tourStep = 84; }
+        else if (s == 84) { this.Shot("lg-20b-atlas"); this.codexTab = 0; this.Go(18); this.tourWait = 0.5; this.tourStep = 22; }
+        else if (s == 22) { this.Shot("lg-21-ach"); this.Go(19); this.titleTab = 0; this.tourWait = 0.5; }
+        else if (s == 23) { this.Shot("lg-22-title"); this.titleTab = 1; this.tourWait = 0.3; this.tourStep = 85; }
+        else if (s == 85) { this.Shot("lg-22b-rtitle"); this.titleTab = 0; this.Go(15); this.tourWait = 0.5; this.tourStep = 24; }
+        else if (s == 24) { this.Shot("lg-23-skill"); this.Go(14); this.innerTab = 0; this.tourWait = 0.5; }
+        else if (s == 25) { this.Shot("lg-24-inner"); this.innerTab = 1; this.tourWait = 0.3; this.tourStep = 86; }
+        else if (s == 86) { this.Shot("lg-24b-wuxing"); this.innerTab = 0; this.Go(13); this.tourWait = 0.5; this.tourStep = 26; }
+        else if (s == 26) { this.Shot("lg-25-rebirth"); this.Go(3); this.tourWait = 0.5; }
+        else if (s == 27) { this.Shot("lg-26-worldboss"); this.Go(5); this.tourWait = 0.5; }
+        else if (s == 28) { this.Shot("lg-27-tower"); this.Go(PShop); this.shopTab = 0; this.tourWait = 0.5; }
+        else if (s == 29) { this.Shot("lg-28-shop"); this.shopTab = 1; this.tourWait = 0.3; this.tourStep = 92; }
+        else if (s == 92) { this.Shot("lg-28b-market"); this.shopTab = 0; this.Go(PMail); this.tourWait = 0.5; this.tourStep = 30; }
+        else if (s == 30) { this.Shot("lg-29-mail"); this.Go(PRecycle); this.tourWait = 0.5; }
+        else if (s == 31) { this.Shot("lg-30-recycle"); this.Go(PStats); this.tourWait = 0.5; }
+        else if (s == 32) { this.Shot("lg-31-stats"); this.Go(PSet); this.setTab = 0; this.tourWait = 0.5; }
+        else if (s == 33) { this.Shot("lg-32-settings"); this.Go(PWh); this.tourWait = 0.5; }
+        else if (s == 34) { this.Shot("lg-33-warehouse"); this.Go(PHelp); this.helpTab = 0; this.tourWait = 0.5; }
+        else if (s == 35) { this.Shot("lg-34-help"); this.helpTab = 1; this.tourWait = 0.3; this.tourStep = 93; }
+        else if (s == 93) { this.Shot("lg-34b-formulas"); this.helpTab = 0; this.bossKey = true; this.tourWait = 0.3; this.tourStep = 36; }
+        else if (s == 36) { this.Shot("lg-35-bosskey"); this.bossKey = false; this.Go(0); this.g.SaveAt(this.store, (double)(DateTime.GetCurrentUnixMilliseconds() / 1000L) - 3 * 3600); this.RefreshSlots(); this.ClearDanmaku(); this.screen = 0; this.tourWait = 0.6; }
+        else if (s == 37) { this.Shot("lg-36-cover-continue"); this.ContinueSlot(this.activeSlot); this.tourWait = 0.5; }
+        else if (s == 38) { this.Shot("lg-37-offline"); Console.WriteLine("tour missing keys: " + LgData.I(Tr.missing.Count));
+            Console.WriteLine("tour done lv=" + LgData.I(this.g.level) + " pow=" + LgData.N(this.g.Power())); this.tourDone = true; if (h != null) { h.RequestStop(); } }
+    }
+}

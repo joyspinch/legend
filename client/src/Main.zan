@@ -1,0 +1,17 @@
+using System;
+using Zan.Gui;
+using Zan.Game.Foundation.Gui;
+using Kit;
+
+public class LegendMain {
+    static void Main() {
+        if (Environment.GetEnvironmentVariable("LG_HEADLESS") == "1") { LgApp a = new LgApp(); a.Headless(); return; }
+        LangData.Register();
+        Tr.Init(LgApp.AppId);
+        GuiHost host = new GuiHost(Tr.T("game.title", "赤焰远征"), 1280, 720, 16);
+#if MACOS
+        host.OnAppCreated((App a) => { a.SetChromeMode(WindowChromeMode.Native); });
+#endif
+        host.Run(new LgApp());
+    }
+}

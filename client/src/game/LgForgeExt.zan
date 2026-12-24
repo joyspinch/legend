@@ -1,0 +1,211 @@
+using System;
+using System.Collections.Generic;
+using Kit;
+
+// 第三层：铁匠铺 9 大模式扩展（元宝保底洗炼 / 同装融合 / 幸运传承 / 1#~14# 符文之语 & 龙珠九形态 / 传说培养 / 天赋转移）
+public partial class LgGame {
+    public double RefineSafeIngot(LgItem it) { return 30 + it.rar * 10; }
+    // 元宝保底洗炼：保证系数绝不降低（确定性 rngRefine + 立即存档防 S/L）
+    public int RefineSafe(LgItem it) {
+        if (it == null) { return -999; }
+        if (it.coef >= 160) { this.Toast(Tr.T("forge.coefmax", "该装备系数已达上限 160%")); return -999; }
+        double cost = this.RefineSafeIngot(it);
+        if (this.ingot < cost) { this.Toast(Tr.T("toast.noingot", "元宝不足")); return -999; }
+        this.ingot = this.ingot - cost;
+        int old = it.coef;
+        int roll = 75 + this.rngRefine.Range(86);
+        int gain = roll > old ? roll : Math.Min(160, old + 1 + this.rngRefine.Range(5));
+        it.coef = Math.Min(160, gain);
+        this.dirty = true; this.needImmediateSave = true;
+        return it.coef - old;
+    }
+
+    // 同装融合升级：消耗背包中同部位装备，省黑铁提升物等 +5 并继承最高系数 (+2% 融合奖励)
+    public double FuseGold(LgItem eq) { return Math.Floor(220 + eq.il * 32); }
+    public List<int> FindFuseCandidates(int slot) {
+        List<int> res = new List<int>();
+        int bs = LgItem.BagSlot(slot);
+        for (int i = 0; i < this.bag.Count; i = i + 1) {
+            LgItem it = this.bag[i];
+            if (!it.locked && LgItem.BagSlot(it.slot) == bs) { res.Add(i); }
+        }
+        return res;
+    }
+    public bool FuseItem(int slot, int bagIdx) {
+        if (slot < 0 || slot >= LgData.Slots) { return false; }
+        LgItem eq = this.equip[slot];
+        if (eq == null || bagIdx < 0 || bagIdx >= this.bag.Count) { return false; }
+        LgItem mat = this.bag[bagIdx];
+        if (mat.locked || LgItem.BagSlot(mat.slot) != LgItem.BagSlot(slot)) { return false; }
+        if (eq.il + 5 > this.level + 10) { this.Toast(Tr.T("toast.uptiercap", "已达当前等级可升阶上限")); return false; }
+        double gc = this.FuseGold(eq);
+        if (this.gold < gc) { this.Toast(Tr.T("toast.nogold", "金币不足")); return false; }
+        this.gold = this.gold - gc;
+        eq.il = eq.il + 5;
+        eq.coef = Math.Min(160, Math.Max(eq.coef, mat.coef) + 2);
+        if (eq.talent == 0 && mat.talent > 0) { eq.talent = mat.talent; }
+        this.bag.RemoveAt(bagIdx);
+        this.Collect(eq);
+        this.dirty = true; this.needImmediateSave = true;
+        this.Toast(Tr.F("forge.fuseok", "同装融合成功：{0} 物等 +5，系数 {1}%", eq.Name(), LgData.I(eq.coef)));
+        return true;
+    }
+
+    // 幸运传承（超级祝福油）：需武器已达幸运 +3，消耗 25 瓶祝福油 + 200000 金币 100% 必成幸运 +1
+    public bool SuperBlessWeapon() {
+        if (this.wepLuck >= 7) { this.Toast(Tr.T("toast.luckmax", "武器幸运已达上限 +7")); return false; }
+        if (this.wepLuck < 3) { this.Toast(Tr.T("forge.needluck3", "需先用普通祝福油将武器点至幸运 +3 方可传承")); return false; }
+        if (this.oils < 25) { this.Toast(Tr.T("forge.need25oil", "幸运传承需要 25 瓶祝福油")); return false; }
+        if (this.gold < 200000) { this.Toast(Tr.T("toast.nogold", "金币不足")); return false; }
+        this.oils = this.oils - 25; this.gold = this.gold - 200000;
+        this.wepLuck = this.wepLuck + 1;
+        this.dirty = true; this.needImmediateSave = true;
+        this.Toast(Tr.F("forge.superblok", "幸运传承必成！武器幸运 +{0}", LgData.I(this.wepLuck)));
+        return true;
+    }
+
+    // 1#~14# 符文管理（3 合 1 升阶 + 黑铁拆解降阶）
+    public void AddRune(int idx, int n) {
+        if (idx < 0 || idx >= 14 || n <= 0) { return; }
+        this.runes[idx] = this.runes[idx] + n;
+    }
+    public bool MergeRune(int idx) {
+        if (idx < 0 || idx >= 13 || this.runes[idx] < 3) { return false; }
+        this.runes[idx] = this.runes[idx] - 3;
+        this.runes[idx + 1] = this.runes[idx + 1] + 1;
+        this.needImmediateSave = true;
+        return true;
+    }
+    public int MergeAllRunes() {
+        int n = 0;
+        for (int i = 0; i < 13; i = i + 1) {
+            while (this.runes[i] >= 3) { this.runes[i] = this.runes[i] - 3; this.runes[i + 1] = this.runes[i + 1] + 1; n = n + 1; }
+        }
+        if (n > 0) { this.needImmediateSave = true; }
+        return n;
+    }
+
+    // 符文之语 · 龙珠九形态进化（公开配方：形态 f 需符文 f-1, f, f+1 各 1 枚 + 转生门槛 + 传说矿石 + 金币）
+    public int DragonRuneStart() { return Math.Min(11, this.dragonForm); }
+    public int DragonReqRb() { return Math.Max(0, this.dragonForm - 2); }
+    public int DragonOreCost() { return 4 + this.dragonForm * 5; }
+    public double DragonGoldCost() { return Math.Floor(5000 * Math.Pow(2.25, this.dragonForm)); }
+    public bool CanEvolveDragon() {
+        if (this.dragonForm >= 9) { return false; }
+        if (this.rb < this.DragonReqRb()) { return false; }
+        int r0 = this.DragonRuneStart();
+        return this.runes[r0] >= 1 && this.runes[r0 + 1] >= 1 && this.runes[r0 + 2] >= 1 && this.legendOre >= this.DragonOreCost() && this.gold >= this.DragonGoldCost();
+    }
+    public bool EvolveDragon() {
+        if (!this.CanEvolveDragon()) { return false; }
+        int r0 = this.DragonRuneStart();
+        this.runes[r0] = this.runes[r0] - 1;
+        this.runes[r0 + 1] = this.runes[r0 + 1] - 1;
+        this.runes[r0 + 2] = this.runes[r0 + 2] - 1;
+        this.legendOre = this.legendOre - this.DragonOreCost();
+        this.gold = this.gold - this.DragonGoldCost();
+        this.dragonForm = this.dragonForm + 1;
+        this.dirty = true; this.needImmediateSave = true;
+        string fn = LgData.T("dform", LgData.DragonForm, this.dragonForm);
+        this.Broadcast(Tr.F("bc.dragon", "【符文之语】{0} 催动三符成阵，龙珠进化为「{1}」！", this.name, fn), 0xFFFFB04A);
+        this.Toast(Tr.F("forge.dragonok", "龙珠进化成功：{0}", fn));
+        return true;
+    }
+
+    // 多余转生/渡劫证明炼化（中后期核心回收循环：转生证明 → 中灵石×2 + 传说矿×3；渡劫证明 → 大灵石×2 + 图谱积分+80）
+    public bool CanRefineRebirthProof() {
+        int keep = this.rb >= 8 ? 0 : this.RebirthProofNeed();
+        return this.rebirthProof > keep;
+    }
+    public bool RefineRebirthProof() {
+        if (!this.CanRefineRebirthProof()) { this.Toast(Tr.T("rb.norefprf", "暂无多余转生证明可供炼化")); return false; }
+        this.rebirthProof = this.rebirthProof - 1;
+        this.spiritStoneM = this.spiritStoneM + 2;
+        this.legendOre = this.legendOre + 3;
+        this.needImmediateSave = true;
+        this.Toast(Tr.T("rb.refprfok", "炼化转生证明：中灵石 +2 · 传说矿石 +3"));
+        return true;
+    }
+    public bool CanRefineTribProof() {
+        int keep = this.rb >= 8 ? 0 : Math.Max(this.RealmTribNeed(), this.RebirthTribNeed());
+        return this.tribProof > keep;
+    }
+    public bool RefineTribProof() {
+        if (!this.CanRefineTribProof()) { this.Toast(Tr.T("rb.noreftrib", "暂无多余渡劫证明可供炼化")); return false; }
+        this.tribProof = this.tribProof - 1;
+        this.spiritStoneL = this.spiritStoneL + 2;
+        this.atlasPts = this.atlasPts + 80;
+        this.needImmediateSave = true;
+        this.Toast(Tr.T("rb.reftribok", "炼化渡劫证明：大灵石 +2 · 圣灵图谱积分 +80"));
+        return true;
+    }
+
+    // 龙珠灵石喂养（小/中/大灵石，单属性上限 (rb+1)*10，成功率随阶递减 90%→50%→10%）
+    public int DragonAttrCap() { return (this.rb + 1) * 10; }
+    public double DragonFeedRate(int attr, int tier) {
+        if (attr < 0 || attr >= 4) { return 0; }
+        double prog = (double)this.dragonAttr[attr] / Math.Max(1, this.DragonAttrCap());
+        double baseR = prog < 0.35 ? 0.90 : (prog < 0.70 ? 0.50 : 0.15);
+        if (tier == 1) { baseR = Math.Min(0.95, baseR + 0.15); }
+        else if (tier == 2) { baseR = Math.Min(1.0, baseR + 0.35); }
+        return baseR;
+    }
+    public bool FeedDragonAttr(int attr, int tier) {
+        if (attr < 0 || attr >= 4) { return false; }
+        if (this.dragonAttr[attr] >= this.DragonAttrCap()) { this.Toast(Tr.T("forge.dattrcap", "该龙珠属性已达当前转生上限")); return false; }
+        if (tier == 0 && this.spiritStoneS <= 0) { this.Toast(Tr.T("forge.nospirit", "灵石不足（首领/巢穴/挖宝获取）")); return false; }
+        if (tier == 1 && this.spiritStoneM <= 0) { this.Toast(Tr.T("forge.nospirit", "灵石不足（首领/巢穴/挖宝获取）")); return false; }
+        if (tier == 2 && this.spiritStoneL <= 0) { this.Toast(Tr.T("forge.nospirit", "灵石不足（首领/巢穴/挖宝获取）")); return false; }
+        if (tier == 0) { this.spiritStoneS = this.spiritStoneS - 1; }
+        else if (tier == 1) { this.spiritStoneM = this.spiritStoneM - 1; }
+        else { this.spiritStoneL = this.spiritStoneL - 1; }
+        this.needImmediateSave = true;
+        if (this.rngBless.Unit() < this.DragonFeedRate(attr, tier)) {
+            this.dragonAttr[attr] = this.dragonAttr[attr] + 1;
+            this.dirty = true;
+            this.Toast(Tr.F("forge.feedok", "龙珠灵石吸收成功：{0} +{1}", LgData.T("dattr", LgData.DragonAttrName, attr), LgData.I(this.dragonAttr[attr])));
+            return true;
+        }
+        this.Toast(Tr.T("forge.feedfail", "灵气逸散，喂养未成（不降级）"));
+        return false;
+    }
+
+    // 传说培养（上限 = 角色等级 / 5，消耗传说矿石 + 金币）
+    public int LegendCultCap() { return Math.Max(1, this.level / 5); }
+    public int LegendCultOre() { return 2 + this.legendCultLv * 2; }
+    public double LegendCultGold() { return Math.Floor(1500 * Math.Pow(1.32, this.legendCultLv)); }
+    public bool CultivateLegend() {
+        if (this.legendCultLv >= this.LegendCultCap()) { this.Toast(Tr.T("forge.cultcap", "传说培养已达当前等级上限（等级/5）")); return false; }
+        int oc = this.LegendCultOre(); double gc = this.LegendCultGold();
+        if (this.legendOre < oc) { this.Toast(Tr.T("forge.noore", "传说矿石不足")); return false; }
+        if (this.gold < gc) { this.Toast(Tr.T("toast.nogold", "金币不足")); return false; }
+        this.legendOre = this.legendOre - oc; this.gold = this.gold - gc;
+        this.legendCultLv = this.legendCultLv + 1;
+        this.dirty = true; this.needImmediateSave = true;
+        return true;
+    }
+
+    // 天赋转移：销毁背包中带天赋词条的副装，将天赋无损转移至当前部位装备
+    public List<int> FindTalentCandidates() {
+        List<int> res = new List<int>();
+        for (int i = 0; i < this.bag.Count; i = i + 1) {
+            if (!this.bag[i].locked && this.bag[i].talent > 0) { res.Add(i); }
+        }
+        return res;
+    }
+    public bool TransferTalent(int slot, int bagIdx) {
+        if (slot < 0 || slot >= LgData.Slots) { return false; }
+        LgItem eq = this.equip[slot];
+        if (eq == null || bagIdx < 0 || bagIdx >= this.bag.Count) { return false; }
+        LgItem mat = this.bag[bagIdx];
+        if (mat.locked || mat.talent <= 0) { return false; }
+        if (this.legendOre < 3) { this.Toast(Tr.T("forge.noore", "传说矿石不足")); return false; }
+        if (this.gold < 8000) { this.Toast(Tr.T("toast.nogold", "金币不足")); return false; }
+        this.legendOre = this.legendOre - 3; this.gold = this.gold - 8000;
+        eq.talent = mat.talent;
+        this.bag.RemoveAt(bagIdx);
+        this.dirty = true; this.needImmediateSave = true;
+        this.Toast(Tr.F("forge.talok", "天赋转移成功：{0} 获得「{1}」", eq.Name(), LgData.T("talent", LgData.ItemTalent, eq.talent)));
+        return true;
+    }
+}

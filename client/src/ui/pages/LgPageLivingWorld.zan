@@ -1,0 +1,316 @@
+using System;
+using System.Collections.Generic;
+using Kit;
+
+// Phase 4 活世界页面：AI 交易行、秘境探险、八大钱庄、全服祭坛、AI 师徒、世界红包、至尊极品殿堂。
+public partial class LgApp {
+    // ==================== 1. AI 交易行（PageShop Tab 1） ====================
+    void PageMarketBody(double topY) {
+        LgGame g = this.g;
+        double x = CX + 14; double w = CW - 28;
+        LgUi.Inset(x, topY, w, 44);
+        double rem = Math.Max(0, g.marketNextRefresh - g.clock);
+        TL(x + 12, topY + 22, Tr.F("market.head", "AI 交易行 · 下次自动补货 {0} · 今日寄售 {1}/20", LgData.Dur(rem), LgData.I(g.marketSoldToday)), LgUi.Gold, 13, true, w - 160);
+        if (LgUi.Btn(x + w - 138, topY + 8, 128, 28, Tr.T("market.refresh", "刷新 (3000金)"), g.gold >= 3000)) { g.RefreshMarket(false); Sfx.Tick(); }
+
+        // 上半：6 件 AI 淘货摊位（2 列 × 3 行）
+        double y0 = topY + 52;
+        double cw = (w - 10) / 2.0; double ch = 84;
+        for (int i = 0; i < g.marketLots.Count && i < 6; i = i + 1) {
+            LgMarketLot lot = g.marketLots[i];
+            double cx = x + (i % 2) * (cw + 10);
+            double cy = y0 + (i / 2) * (ch + 8);
+            LgUi.Inset(cx, cy, cw, ch);
+            string nm = ""; int col = LgUi.Paper; string sub = "";
+            if (lot.kind == 0 && lot.item != null) {
+                nm = LgData.T("rar", LgData.Rar, lot.item.rar) + "·" + lot.item.Name();
+                col = LgData.RarColor[lot.item.rar];
+                sub = Tr.F("market.itemsub", "Lv.{0} · 系数 {1}% · {2}", LgData.I(lot.item.il), LgData.I(lot.item.coef), lot.item.talent > 0 ? LgData.T("talent", LgData.ItemTalent, lot.item.talent) : LgData.T("cls", LgData.Cls, lot.item.cls));
+                if (Ui.Hit(cx, cy, cw - 92, ch)) { this.tipItem = lot.item; this.tipX = this.mx; this.tipY = this.my; this.tipCompare = true; }
+            } else if (lot.kind == 1) {
+                nm = LgData.T("rune", LgData.RuneName, lot.arg0) + " ×" + LgData.I(lot.arg1);
+                col = 0xFFFFB27A;
+                sub = Tr.T("market.runesub", "高阶符文之语材料，可合成进化龙珠");
+            } else if (lot.kind == 2 && lot.book != null) {
+                nm = lot.book.Name();
+                col = LgData.RarColor[lot.book.rar];
+                sub = Tr.F("market.booksub", "系数 {0}% · 负重 {1}", LgData.I(lot.book.coef), LgData.I(lot.book.Weight()));
+            } else {
+                nm = Tr.F("gem.lv", "{0} {1} 级", LgData.T("gem", LgData.Gem, lot.arg0), LgData.I(lot.arg1));
+                col = LgData.GemColor[lot.arg0];
+                sub = LgData.T("gemstat", LgData.GemStat, lot.arg0);
+            }
+            TL(cx + 10, cy + 18, nm, col, 13.5, true, cw - 110);
+            TL(cx + 10, cy + 38, sub, LgUi.Dim, 11.5, false, cw - 110);
+            TL(cx + 10, cy + 58, Tr.F("market.seller", "摊主：{0}", LgData.AI(g.npcs[lot.sellerNpc].Name())), 0xFF98A8B8, 11, false, cw - 110);
+            string ptxt = LgData.N(lot.price) + " " + (lot.cur == 0 ? Tr.T("cur.gold", "金币") : Tr.T("cur.ingot", "元宝"));
+            TR(cx + cw - 10, cy + 20, ptxt, lot.cur == 0 ? 0xFFFFD04A : 0xFFFF8AC0, 12.5, true, 100);
+            bool can = !lot.sold && (lot.cur == 0 ? g.gold >= lot.price : g.ingot >= lot.price);
+            if (LgUi.BtnC(cx + cw - 88, cy + 44, 78, 28, lot.sold ? Tr.T("market.sold", "已售") : Tr.T("market.buy", "拍下"), can, 1)) {
+                g.BuyMarketLot(i); Sfx.Coin();
+            }
+        }
+
+        // 下半：玩家寄售区（展示背包前 4 件未锁定装备，溢价卖给 AI 买家）
+        double sy = y0 + 3 * (ch + 8) + 6;
+        double sh = CY + CH - sy - 12;
+        LgUi.Inset(x, sy, w, sh);
+        TL(x + 12, sy + 18, Tr.T("market.consign.h", "寄售卖装（未锁定背包装备溢价出售给 AI，传说/高系数史诗可换元宝）"), LgUi.Gold, 12.5, true, w - 24);
+        int shown = 0;
+        for (int i = 0; i < g.bag.Count && shown < 4; i = i + 1) {
+            LgItem it = g.bag[i];
+            if (it == null || it.locked) { continue; }
+            double ry = sy + 34 + shown * 34;
+            if (ry + 30 > sy + sh) { break; }
+            bool asIg = it.rar >= 4 || (it.rar == 3 && it.coef >= 120);
+            double pr = g.ConsignPrice(it, asIg);
+            TL(x + 12, ry + 14, LgData.T("rar", LgData.Rar, it.rar) + "·" + it.Name() + " (Lv." + LgData.I(it.il) + " " + LgData.I(it.coef) + "%)", LgData.RarColor[it.rar], 12.5, true, 360);
+            TR(x + w - 118, ry + 14, LgData.N(pr) + " " + (asIg ? Tr.T("cur.ingot", "元宝") : Tr.T("cur.gold", "金币")), asIg ? 0xFFFF8AC0 : 0xFFFFD04A, 12.5, true, 120);
+            if (LgUi.Btn(x + w - 104, ry + 2, 92, 26, Tr.T("market.sell", "寄售卖出"), g.marketSoldToday < 20)) {
+                g.ConsignBagItem(i); Sfx.Coin(); break;
+            }
+            shown = shown + 1;
+        }
+        if (shown == 0) {
+            TC(x + w / 2, sy + sh / 2 + 10, Tr.T("market.empty", "背包中暂无可寄售的未锁定装备"), LgUi.Dim, 13, false, w - 40);
+        }
+    }
+
+    // ==================== 2. 秘境探险（PageCorridor Tab 1） ====================
+    void PageSecretBody(double topY) {
+        LgGame g = this.g;
+        double x = CX + 14; double w = CW - 28;
+        LgUi.Inset(x, topY, w, 96);
+        TL(x + 14, topY + 22, Tr.F("secret.cur", "秘境探险 · 当前已通第 {0} 层（上限 {1} 层）", LgData.I(g.secretFloor), LgData.I(g.SecretCap())), LgUi.Gold, 15, true, w - 28);
+        TL(x + 14, topY + 48, Tr.T("secret.desc", "1 转解锁的高阶二轨秘境：怪物自带麻痹与隐身，装备「防麻痹 / 防隐身」天赋可大幅降低风险！"), LgUi.Paper, 12.5, false, w - 28);
+        string counter = Tr.F("secret.check", "当前对策状态：防麻痹 [{0}] · 防隐身 [{1}]",
+            g.me.antiPara ? Tr.T("ui.on", "开启") : Tr.T("ui.off", "关闭"),
+            g.me.antiStealth ? Tr.T("ui.on", "开启") : Tr.T("ui.off", "关闭"));
+        TL(x + 14, topY + 74, counter, (g.me.antiPara && g.me.antiStealth) ? LgUi.Green : 0xFFFFB27A, 12.5, true, w - 28);
+
+        double ny = topY + 108;
+        LgUi.Inset(x, ny, w, 190);
+        int nextFl = g.secretFloor + 1;
+        LgFighter foe = g.SecretFoe(nextFl);
+        TL(x + 16, ny + 24, Tr.F("secret.next", "下一层挑战：第 {0} 层 · {1}", LgData.I(nextFl), foe.name), 0xFFFFB27A, 15, true, w - 32);
+        TL(x + 16, ny + 54, Tr.F("secret.foepow", "守卫战力：{0}   |   我方战力：{1}", LgData.N(foe.Power()), LgData.N(g.Power())), foe.Power() <= g.Power() * 1.15 ? LgUi.Green : LgUi.Red, 13.5, true, w - 32);
+        TL(x + 16, ny + 84, Tr.T("secret.traits", "首领特性：14% 麻痹控制 + 周期隐身回血；每 5 层必掉史诗+装备与高概率特效天书"), 0xFFD8C8B0, 12.5, false, w - 32);
+        TL(x + 16, ny + 112, Tr.T("secret.drops", "常规掉落：2 级随机宝石 ×1、传说矿石、五行碎片、大量金币"), 0xFF7AD8FF, 12.5, false, w - 32);
+        bool canFight = g.SecretOpen() && nextFl <= g.SecretCap();
+        if (LgUi.BtnC(x + 16, ny + 140, 210, 36, g.SecretOpen() ? Tr.T("secret.go", "挑战秘境下一层") : Tr.T("secret.lock", "需 1 转解锁"), canFight, 1)) {
+            g.FightSecret(); this.duelShow = true; Sfx.Tick();
+        }
+        bool canSweep = g.SecretOpen() && g.secretFloor > 0 && !g.secretSwept;
+        if (LgUi.BtnC(x + 242, ny + 140, 210, 36, g.secretSwept ? Tr.T("cor.swept", "今日已扫荡") : Tr.T("secret.sweep", "每日一键扫荡秘境"), canSweep, 2)) {
+            g.SweepSecret(); Sfx.Coin();
+        }
+    }
+
+    // ==================== 3. 八大钱庄与灵矿（PageSiege Tab 1） ====================
+    void PageBanksBody(double topY) {
+        LgGame g = this.g;
+        double x = CX + 14; double w = CW - 28;
+        int mb = g.MyBank();
+        LgUi.Inset(x, topY, w, 56);
+        string hold = mb >= 0
+            ? Tr.F("bank.hold", "当前占领：「{0}」 · 待领收益：{1}（离线继续累积，上限 12 小时）", LgData.T("bank", LgData.BankName, mb), LgData.N(Math.Floor(g.bankAccrued)))
+            : Tr.T("bank.holdnone", "当前未占领据点（最多同时占领 1 座钱庄/灵矿，AI 可能挑战抢夺并邮件结算）");
+        TL(x + 12, topY + 28, hold, mb >= 0 ? LgUi.Green : LgUi.Dim, 13, true, w - 150);
+        if (LgUi.BtnC(x + w - 132, topY + 13, 120, 30, Tr.T("bank.collect", "收取收益"), mb >= 0 && g.bankAccrued >= 1, 2)) {
+            g.CollectBank(); Sfx.Coin();
+        }
+
+        double y0 = topY + 66;
+        double cw = (w - 10) / 2.0; double ch = 98;
+        for (int i = 0; i < 8; i = i + 1) {
+            double cx = x + (i % 2) * (cw + 10);
+            double cy = y0 + (i / 2) * (ch + 8);
+            bool mine = g.bankOwner[i] == -1;
+            LgUi.Inset(cx, cy, cw, ch);
+            if (mine) { G.RStroke(cx, cy, cw, ch, 4, LgUi.Gold, 1.5); }
+            int bk = LgData.BankKind[i];
+            string curN = bk == 0 ? Tr.T("cur.gold", "金币") : (bk == 1 ? Tr.T("cur.honor", "荣誉") : Tr.T("cur.stones", "强化石"));
+            TL(cx + 12, cy + 20, LgData.T("bank", LgData.BankName, i), mine ? LgUi.Gold : 0xFFFFE4B0, 14.5, true, cw - 120);
+            TR(cx + cw - 12, cy + 20, Tr.F("bank.rate", "+{0} {1}/时", LgData.N(g.BankHourlyRate(i)), curN), bk == 0 ? 0xFFFFD04A : (bk == 1 ? 0xFFC09AFF : 0xFF7AD8FF), 12.5, true, 130);
+            string owName = mine ? Tr.T("bank.you", "占领者：我方") : Tr.F("bank.owner", "占领者：{0}", LgData.AI(g.npcs[g.bankOwner[i]].Name()));
+            TL(cx + 12, cy + 44, owName, mine ? LgUi.Green : LgUi.Dim, 12, false, cw - 120);
+            TL(cx + 12, cy + 68, Tr.F("bank.pow", "守军战力：{0}", LgData.N(g.BankGuardPow(i))), 0xFFD8C8B0, 12, false, cw - 120);
+            if (LgUi.BtnC(cx + cw - 96, cy + 56, 84, 28, mine ? Tr.T("bank.owned", "驻守中") : Tr.T("bank.fight", "争夺占领"), !mine, 1)) {
+                g.ChallengeBank(i); this.duelShow = true; Sfx.Tick();
+            }
+        }
+    }
+
+    // ==================== 4. 全服祭坛共建（PageSiege Tab 2） ====================
+    void PageAltarBody(double topY) {
+        LgGame g = this.g;
+        double x = CX + 14; double w = CW - 28;
+        LgUi.Inset(x, topY, w, 126);
+        bool buff = g.AltarBuffActive();
+        TL(x + 14, topY + 22, Tr.T("altar.title", "全服赤焰祭坛 · 与 80 名 AI 共建"), LgUi.Gold, 15, true, w - 220);
+        TR(x + w - 14, topY + 22, buff ? Tr.F("altar.buffon", "全服 +15% 经验爆率剩余 {0}", LgData.Dur(g.altarBuffEnd - g.clock)) : Tr.T("altar.buffoff", "充能满 10000 激活 24h 全服增益"), buff ? LgUi.Green : LgUi.Dim, 12.5, true, 260);
+        TL(x + 14, topY + 50, Tr.F("altar.srv", "全服共建进度：{0} / 10000", LgData.I((int)g.altarServer)), 0xFFFFC07A, 13, true, w - 28);
+        LgUi.Bar(x + 14, topY + 64, w - 28, 12, g.altarServer / 10000.0, 0xFF8A4A1A, 0xFFFFB24A);
+        TL(x + 14, topY + 90, Tr.F("altar.per", "个人祈福进度：{0} / 1000（满 1000 可重置今日无尽回廊扫荡）", LgData.I((int)g.altarPersonal)), 0xFF7AD8FF, 13, true, w - 28);
+        LgUi.Bar(x + 14, topY + 104, w - 28, 10, Math.Min(1.0, g.altarPersonal / 1000.0), 0xFF2A5A8A, 0xFF5AC8FF);
+
+        // 5 种捐献通道
+        double dy = topY + 138;
+        string[] dNames = new string[] {
+            Tr.T("altar.d0", "捐献 5000 金币 (+120进度)"),
+            Tr.T("altar.d1", "捐献 15 强化石 (+180进度)"),
+            Tr.T("altar.d2", "捐献 6 黑铁 (+160进度)"),
+            Tr.T("altar.d3", "捐献 10 宝石碎片 (+220进度)"),
+            Tr.T("altar.d4", "捐献 30 元宝 (+350进度)")
+        };
+        bool[] canD = new bool[] { g.gold >= 5000, g.stones >= 15, g.iron >= 6, g.gemDust >= 10, g.ingot >= 30 };
+        for (int i = 0; i < 5; i = i + 1) {
+            double rx = x + (i % 2) * ((w - 10) / 2.0 + 10);
+            double ry = dy + (i / 2) * 52;
+            double rw = i == 4 ? w : (w - 10) / 2.0;
+            LgUi.Inset(rx, ry, rw, 44);
+            TL(rx + 12, ry + 22, dNames[i], LgUi.Paper, 13, true, rw - 110);
+            if (LgUi.BtnC(rx + rw - 96, ry + 8, 84, 28, Tr.T("altar.donate", "祈福"), canD[i], 1)) {
+                g.DonateAltar(i); Sfx.Coin();
+            }
+        }
+
+        double by = dy + 166;
+        LgUi.Inset(x, by, w, 74);
+        if (LgUi.BtnC(x + 14, by + 18, 330, 38, g.altarResetClaimed ? Tr.T("altar.resetdone", "今日已重置回廊扫荡") : Tr.T("altar.resetbtn", "消耗 1000 个人进度：重置回廊扫荡"), g.altarPersonal >= 1000 && !g.altarResetClaimed, 2)) {
+            g.ClaimAltarReset(); Sfx.Win();
+        }
+        if (LgUi.BtnC(x + w - 344, by + 18, 330, 38, g.altarYestClaimed ? Tr.T("altar.yestdone", "今日祭坛红利已领") : Tr.T("altar.yestbtn", "领取全服祭坛增益红利"), buff && !g.altarYestClaimed, 1)) {
+            g.ClaimAltarYest(); Sfx.Coin();
+        }
+    }
+
+    // ==================== 5. AI 师徒系统（PageGuild Tab 1） ====================
+    void PageMentorBody(double topY) {
+        LgGame g = this.g;
+        double x = CX + 14; double w = CW - 28;
+        // 上半：拜师学艺（60级以下未转生）
+        LgUi.Inset(x, topY, w, 196);
+        TL(x + 14, topY + 22, Tr.T("mentor.sec1", "拜师学艺（60 级以下未转生可拜高战 AI 为师，每日领双倍储备经验，80 级/1 转出师领 5 钥匙）"), LgUi.Gold, 13, true, w - 28);
+        if (g.masterNpc >= 0) {
+            LgNpc m = g.npcs[g.masterNpc];
+            TL(x + 14, topY + 56, Tr.F("mentor.cur", "我的师父：{0}（战力 {1} · 今日活跃度 {2}%）", LgData.AI(m.Name()), LgData.N(g.NpcPow(g.masterNpc)), LgData.I(g.masterAct)), 0xFF7FE08A, 14, true, w - 28);
+            TL(x + 14, topY + 86, g.graduated ? Tr.T("mentor.graddone", "状态：已满师出山，师门情谊永存！") : Tr.T("mentor.gradtip", "出师条件：角色达到 80 级或完成 1 次转生，可领取寻宝钥匙 ×5 + 200 元宝 + 40 强化石"), LgUi.Paper, 12.5, false, w - 28);
+            if (LgUi.BtnC(x + 14, topY + 126, 210, 36, g.masterClaimed ? Tr.T("mentor.expdone", "今日已领传功") : Tr.T("mentor.expbtn", "领取师父每日传功经验"), !g.masterClaimed, 2)) {
+                g.ClaimMasterExp(); Sfx.Coin();
+            }
+            if (LgUi.BtnC(x + 240, topY + 126, 210, 36, g.graduated ? Tr.T("mentor.gradokbtn", "已出师") : Tr.T("mentor.gradbtn", "满师出山领大礼"), !g.graduated && (g.level >= 80 || g.rb >= 1), 1)) {
+                g.GraduateMaster(); Sfx.Win();
+            }
+        } else {
+            for (int i = 0; i < 3; i = i + 1) {
+                int ni = g.BestMasterCandidate(i);
+                double ry = topY + 46 + i * 44;
+                TL(x + 14, ry + 18, Tr.F("mentor.cand", "名师推荐：{0} · {1} · 战力 {2}", LgData.AI(g.npcs[ni].Name()), LgData.T("cls", LgData.Cls, g.npcs[ni].cls), LgData.N(g.NpcPow(ni))), LgUi.Paper, 13, true, w - 150);
+                if (LgUi.BtnC(x + w - 122, ry + 4, 108, 28, Tr.T("mentor.take", "行礼拜师"), g.rb == 0 && g.level <= 60, 1)) {
+                    g.TakeMaster(ni); Sfx.Win();
+                }
+            }
+        }
+
+        // 下半：广收门徒（2 转解锁，最多 3 名 AI 徒弟）
+        double y2 = topY + 208;
+        LgUi.Inset(x, y2, w, 232);
+        TL(x + 14, y2 + 22, Tr.T("mentor.sec2", "广收门徒（2 转解锁，最多招收 3 名 AI 徒弟，每日上供荣誉、圣灵图谱积分与高阶符文）"), LgUi.Gold, 13, true, w - 28);
+        for (int i = 0; i < 3; i = i + 1) {
+            double ry = y2 + 48 + i * 44;
+            int ap = g.apprenticeNpcs[i];
+            if (ap >= 0) {
+                TL(x + 14, ry + 18, Tr.F("mentor.app", "徒弟 {0}：{1} · 战力 {2}", LgData.I(i + 1), LgData.AI(g.npcs[ap].Name()), LgData.N(g.NpcPow(ap))), 0xFF7AD8FF, 13, true, w - 150);
+                TR(x + w - 16, ry + 18, Tr.T("mentor.appok", "修行中"), LgUi.Green, 12.5, true, 100);
+            } else {
+                TL(x + 14, ry + 18, Tr.F("mentor.appempty", "徒弟席位 {0}：空缺", LgData.I(i + 1)), LgUi.Dim, 13, false, w - 150);
+                if (LgUi.Btn(x + w - 122, ry + 4, 108, 28, Tr.T("mentor.recruit", "招收 AI 徒弟"), g.rb >= 2)) {
+                    g.RecruitApprentice(i); Sfx.Tick();
+                }
+            }
+        }
+        if (LgUi.BtnC(x + 14, y2 + 184, 240, 34, g.apprenticeClaimed ? Tr.T("mentor.giftdone", "今日已收孝敬") : Tr.T("mentor.giftbtn", "一键收取徒弟孝敬"), g.ApprenticeCount() > 0 && !g.apprenticeClaimed, 2)) {
+            g.ClaimApprenticeGifts(); Sfx.Coin();
+        }
+    }
+
+    // ==================== 6. 世界 / 行会红包（PageGuild Tab 2） ====================
+    void PagePacketsBody(double topY) {
+        LgGame g = this.g;
+        double x = CX + 14; double w = CW - 28;
+        LgUi.Inset(x, topY, w, 64);
+        bool gb = g.GuildBuffActive();
+        TL(x + 14, topY + 22, Tr.T("pkt.head", "世界与行会红包 · AI 奇遇播报自动撒钱，发红包得贡献与 1 小时全攻 +10%"), LgUi.Gold, 13, true, w - 180);
+        TL(x + 14, topY + 46, gb ? Tr.F("pkt.buffon", "行会红包振奋增益：主属性 +10%（剩余 {0}）", LgData.Dur(g.guildBuffEnd - g.clock)) : Tr.T("pkt.buffoff", "当前未激活行会红包主属性增益"), gb ? LgUi.Green : LgUi.Dim, 12, false, w - 180);
+        if (LgUi.BtnC(x + w - 164, topY + 14, 152, 34, Tr.T("pkt.send", "发行会红包 (80元宝)"), g.guild >= 0 && g.ingot >= 80, 1)) {
+            g.SendGuildPacket(); Sfx.Win();
+        }
+
+        double y0 = topY + 74;
+        for (int i = 0; i < g.packets.Count && i < 7; i = i + 1) {
+            LgPacket pk = g.packets[i];
+            double ry = y0 + i * 50;
+            LgUi.Inset(x, ry, w, 44);
+            string tag = pk.isGuild ? Tr.T("pkt.guild", "行会红包") : Tr.T("pkt.world", "世界红包");
+            string curN = pk.cur == 0 ? Tr.T("cur.gold", "金币") : (pk.cur == 1 ? Tr.T("cur.ingot", "元宝") : Tr.T("cur.honor", "荣誉"));
+            TL(x + 14, ry + 22, Tr.F("pkt.row", "【{0}】{1} 派发了 {2}", tag, LgData.AI(g.npcs[pk.senderNpc].Name()), LgData.N(pk.amount) + " " + curN), pk.claimed ? LgUi.Dim : 0xFFFFD87A, 13, true, w - 130);
+            if (LgUi.BtnC(x + w - 108, ry + 8, 96, 28, pk.claimed ? Tr.T("pkt.claimed", "已拆开") : Tr.T("pkt.claim", "拆红包"), !pk.claimed, 1)) {
+                g.ClaimPacket(i); Sfx.Coin();
+            }
+        }
+        if (g.packets.Count == 0) {
+            TC(x + w / 2, y0 + 120, Tr.T("pkt.empty", "暂时没有可抢的红包，等待 AI 触发奇遇播报……"), LgUi.Dim, 13.5, false, w - 40);
+        }
+    }
+
+    // ==================== 7. 至尊极品殿堂（PageRank Tab 1） ====================
+    void PageHallBody(double topY) {
+        LgGame g = this.g;
+        double x = CX + 14; double w = CW - 28;
+        LgUi.Inset(x, topY, w, 58);
+        TL(x + 14, topY + 20, Tr.F("hall.head", "至尊极品殿堂 · 已登记 {0}/10 件 · 挂机经验永久 +{1}", LgData.I(g.HallCount()), LgData.Pct(g.HallExpBonus())), LgUi.Gold, 14, true, w - 170);
+        TL(x + 14, topY + 42, Tr.T("hall.sub", "每登记 1 件史诗以上装备永久 +5% 挂机经验（上限 +50%）；右侧可花费元宝拓印本服 AI 极品首饰"), LgUi.Dim, 11.5, false, w - 170);
+        if (LgUi.BtnC(x + w - 156, topY + 13, 144, 32, Tr.T("hall.reg", "登记身上最佳极品"), true, 2)) {
+            g.RegisterHallFromEquip(); Sfx.Win();
+        }
+
+        // 左列：我的殿堂藏品（10 席，2 列 × 5 行）
+        double y0 = topY + 68;
+        double lw = 368; double rw = w - lw - 10;
+        LgUi.Inset(x, y0, lw, 396);
+        TL(x + 12, y0 + 18, Tr.T("hall.mine", "我的殿堂藏品（10 席）"), LgUi.Gold, 13, true, lw - 24);
+        double sw = (lw - 28) / 2.0; double sh = 66;
+        for (int i = 0; i < 10; i = i + 1) {
+            double sx = x + 10 + (i % 2) * (sw + 8);
+            double sy = y0 + 34 + (i / 2) * (sh + 6);
+            LgItem it = g.hallGear[i];
+            LgUi.Inset(sx, sy, sw, sh);
+            if (it != null) {
+                TL(sx + 8, sy + 20, LgData.T("rar", LgData.Rar, it.rar) + "·" + it.Name(), LgData.RarColor[it.rar], 12, true, sw - 16);
+                TL(sx + 8, sy + 44, Tr.F("hall.slotstat", "Lv.{0} · 系数 {1}% · +5%经验", LgData.I(it.il), LgData.I(it.coef)), LgUi.Dim, 11, false, sw - 16);
+                if (Ui.Hit(sx, sy, sw, sh)) { this.tipItem = it; this.tipX = this.mx; this.tipY = this.my; this.tipCompare = true; }
+            } else {
+                TC(sx + sw / 2, sy + sh / 2, Tr.F("hall.empty", "空席 #{0}", LgData.I(i + 1)), 0xFF6A5E50, 12, false, sw - 12);
+            }
+        }
+
+        // 右列：本服 AI 至尊展示与元宝拓印（4 件）
+        double rx = x + lw + 10;
+        LgUi.Inset(rx, y0, rw, 396);
+        TL(rx + 12, y0 + 18, Tr.T("hall.ai", "AI 至尊榜样 · 元宝拓印复制"), 0xFFFFB27A, 13, true, rw - 24);
+        for (int i = 0; i < 4; i = i + 1) {
+            double iy = y0 + 38 + i * 86;
+            LgItem it = g.AiHallShowcase(i);
+            LgUi.Inset(rx + 10, iy, rw - 20, 78);
+            TL(rx + 20, iy + 20, LgData.T("rar", LgData.Rar, it.rar) + "·" + it.Name(), LgData.RarColor[it.rar], 13, true, rw - 40);
+            TL(rx + 20, iy + 40, Tr.F("hall.aisub", "持有人：{0} · 系数 {1}% · {2}", LgData.AI(g.npcs[i].Name()), LgData.I(it.coef), LgData.T("talent", LgData.ItemTalent, it.talent)), LgUi.Dim, 11.5, false, rw - 40);
+            double cost = g.AiHallImprintCost(i);
+            bool done = g.hallImprinted[i];
+            if (Ui.Hit(rx + 10, iy, rw - 120, 78)) { this.tipItem = it; this.tipX = this.mx; this.tipY = this.my; this.tipCompare = true; }
+            if (LgUi.BtnC(rx + rw - 114, iy + 46, 96, 26, done ? Tr.T("hall.done", "今日已拓") : Tr.F("hall.copy", "拓印 {0}宝", LgData.I((int)cost)), !done && g.ingot >= cost, 1)) {
+                g.ImprintAiHall(i); Sfx.Win();
+            }
+        }
+    }
+}

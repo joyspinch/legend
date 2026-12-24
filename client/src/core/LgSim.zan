@@ -1,0 +1,183 @@
+using System;
+using System.Collections.Generic;
+using Kit;
+
+// 数值巡检：模拟一个「每天玩 3 小时」的挂机玩家，跑 N 小时，输出成长曲线（LG_SIM=小时数）。
+public class LgSim {
+    public static void Policy(LgGame g, bool daily) {
+        g.AutoEquip();
+        g.RecycleBag(2);
+        // 换图：能稳定打过的最高地图
+        int best = 0;
+        for (int m = 0; m < 10; m = m + 1) {
+            if (!g.MapOpen(m)) { continue; }
+            LgFighter mon = LgFighter.Monster("x", LgData.MonLv(m, 2), 1.1, 0);
+            LgDuel d = new LgDuel(g.Snapshot(), mon, 30, new KRng(9));
+            d.Resolve();
+            if (d.result == 1 && d.a.hp > d.a.maxHp * 0.45 && d.t < 9) { best = m; }
+        }
+        if (best != g.map) { g.GoMap(best); }
+        // 境界突破：卡点时优先买破境丹、打首领并破境
+        if (g.AtRealmCap()) {
+            while (g.breakPills < g.RealmPills() && g.gold >= g.ShopCost(13) && g.shopBuy[13] < g.ShopLimit[13]) { g.Buy(13); }
+            if (g.cnt[3] < g.RealmBossNeed() && g.bossTries > 0) {
+                for (int m = g.BestMap(); m >= 0 && g.bossTries > 0 && g.cnt[3] < g.RealmBossNeed(); m = m - 1) {
+                    if (g.mbFirst[m]) { g.SweepMapBoss(m); }
+                    else if (g.MapBoss(m).Power() <= g.Power() * 1.45) { g.FightMapBoss(m); g.RunDuel(); }
+                }
+            }
+            if (g.CanBreakRealm()) { g.BreakRealm(); }
+        }
+        if (g.hpPot < 5 && g.gold > g.HpPotPrice() * 2) { g.BuyHpPot10(); }
+        double reserve = (g.CanRebirth() ? g.RebirthGold() : 0) + (g.AtRealmCap() ? g.RealmGold() : 0);
+        double xwReserve = (g.CanRebirth() ? g.RebirthXiuwei() : 0) + (g.AtRealmCap() ? g.RealmXiuwei() : 0);
+        // 部位强化：8 级开启铁匠铺
+        if (g.PageOpen(22)) {
+            for (int r = 0; r < 6; r = r + 1) {
+                int low = -1;
+                for (int s = 0; s < LgData.Slots; s = s + 1) {
+                    if (g.slotEnh[s] < 15 && (low < 0 || g.slotEnh[s] < g.slotEnh[low])) { low = s; }
+                }
+                if (low >= 0 && g.gold > g.EnhGoldSlot(low) * 1.5 + reserve && g.stones >= g.EnhStoneSlot(low)) { g.EnhanceSlot(low, false); }
+            }
+            for (int s = 0; s < LgData.Slots; s = s + 1) { LgItem it = g.equip[s]; if (it != null && it.il + 8 < g.level && it.rar >= 3) { g.UpgradeTier(it); } }
+            g.MergeAllRunes();
+            if (g.CanEvolveDragon() && g.gold > g.DragonGoldCost() * 1.5 + reserve) { g.EvolveDragon(); }
+            if (g.legendCultLv < g.LegendCultCap() && g.legendOre >= g.LegendCultOre() && g.gold > g.LegendCultGold() * 2 + reserve) { g.CultivateLegend(); }
+            for (int da = 0; da < 4; da = da + 1) {
+                if (g.dragonAttr[da] < g.DragonAttrCap()) {
+                    if (g.spiritStoneL > 0) { g.FeedDragonAttr(da, 2); }
+                    else if (g.spiritStoneM > 0) { g.FeedDragonAttr(da, 1); }
+                    else if (g.spiritStoneS > 0) { g.FeedDragonAttr(da, 0); }
+                }
+            }
+        }
+        for (int k = LgData.SkillCount - 1; k >= 0; k = k - 1) {
+            if (g.CanBreakSkill(k) && g.breakPills >= g.SkillBreakPills(k) + 2 && g.gold > g.SkillBreakGold(k) * 2 + reserve) { g.BreakSkill(k); }
+            if (g.gold > LgData.SkillCost(Math.Max(1, g.skillLv[k])) * 2 + reserve) { g.SkillUp(k); }
+        }
+        if (g.level >= 45 || g.rb > 0) {
+            for (int e = 0; e < 5; e = e + 1) { if (g.wuxingLv[e] < 50 && g.wuxingDust >= g.WuxingDustCost(e) && g.wuxingPoolSec >= g.WuxingTimeCost(e)) { g.WuxingUp(e); } }
+        }
+        if (g.rb > 0) {
+            for (int i = 0; i < 8; i = i + 1) { if (g.atlasLv[i] < 10 && g.atlasPts >= g.AtlasCost(i)) { g.AtlasUp(i); } }
+        }
+        if (g.rankTitleLv < LgData.RankTitle.Length - 1 && g.honor >= g.RankTitleHonorCost() && g.gold > g.RankTitleGoldCost() * 2 + reserve) { g.UpgradeRankTitle(); }
+        if (g.PageOpen(14)) {
+            while (g.xiuwei > g.InnerCost() * 1.2 + xwReserve && g.innerLv < 100) { g.InnerUp(); }
+        }
+        if (g.PageOpen(16)) {
+            for (int t = 0; t < LgData.GemTypes; t = t + 1) { for (int lv = 1; lv < 10; lv = lv + 1) { while (g.GemCount(t, lv) >= 3 && g.gold > 200 * lv * lv * 3 + reserve) { g.MergeGem(t, lv); } } }
+            g.AutoInlayAll();
+        }
+        if ((g.level >= 35 || g.rb > 0) && g.books.Count > 0) { g.AutoEquipBooks(); }
+        if (g.PageOpen(13) && g.CanRebirth()) { g.Rebirth(); }
+        for (int rp = 0; rp < 6 && g.CanRefineRebirthProof(); rp = rp + 1) { g.RefineRebirthProof(); }
+        for (int tp = 0; tp < 4 && g.CanRefineTribProof(); tp = tp + 1) { g.RefineTribProof(); }
+        if (g.PageOpen(14)) {
+            for (int dn = 0; dn < 12 && g.gold > 5000000 + reserve * 3; dn = dn + 1) { g.DonateNobleGoldBig(); }
+            if (g.NobleRank() < 3 && g.gold > 200000 + reserve * 2) { g.DonateNobleGold(); }
+        }
+        if (!daily) { return; }
+        // 日常
+        g.Sign();
+        for (int m = g.BestMap(); m >= 0 && g.bossTries > 0; m = m - 1) {
+            while (g.bossTries > 0) {
+                if (g.mbFirst[m]) { g.SweepMapBoss(m); }
+                else { if (g.MapBoss(m).Power() > g.Power() * 1.3) { break; } g.FightMapBoss(m); g.RunDuel(); }
+            }
+        }
+        if (g.PageOpen(2)) {
+            for (int i = 0; i < 8; i = i + 1) {
+                if (g.clock >= g.lairCd[i] && (g.level >= LgData.LairLv[i] - 5 || g.rb > 0) && g.LairBoss(i).Power() < g.Power() * 1.4) { g.FightLair(i); g.RunDuel(); }
+            }
+        }
+        if (g.PageOpen(3) && g.WorldBossOpen()) { g.FightWorldBoss(); g.RunDuel(); }
+        if (g.PageOpen(4)) {
+            for (int i = 0; i < 10 && g.corFails < 3; i = i + 1) { int f0 = g.floor; g.FightCorridor(); g.RunDuel(); if (g.floor == f0) { break; } }
+            g.SweepCorridor();
+            if (g.floor > 0 && g.corResets < g.CorridorResetMax()) { g.ResetCorridor(); }
+        }
+        if (g.PageOpen(5)) {
+            for (int i = 0; i < 5; i = i + 1) { if (g.towerTries < 5) { g.FightTower(g.seat + 1); g.RunDuel(); } }
+        }
+        if (g.PageOpen(6)) {
+            for (int i = 0; i < 5; i = i + 1) { int[] o = g.ArenaOpp(); g.FightArena(o[4]); g.RunDuel(); }
+        }
+        if (g.PageOpen(7)) {
+            for (int i = 0; i < 3; i = i + 1) { if (g.escEnd <= 0) { g.EscStart(); } }
+            for (int i = 0; i < 3; i = i + 1) { g.Rob(i); g.RunDuel(); }
+        }
+        if (g.PageOpen(8)) {
+            if (g.guild < 0) { g.JoinGuild(0); }
+            g.Donate(); for (int k = 0; k < 3; k = k + 1) { g.GSkillUp(k); }
+        }
+        if (g.PageOpen(9)) { g.Siege(); g.RunDuel(); g.ClaimTax(); }
+        g.WorshipLord();
+        if (g.gold > 30000 + reserve) { g.DonateAltar(0); }
+        if (g.level >= 30 || g.rb > 0) { g.RegisterHallFromEquip(); }
+        if (g.packets.Count > 0) { g.ClaimPacket(0); }
+        if (g.SecretOpen()) { for (int i = 0; i < 3; i = i + 1) { int sf0 = g.secretFloor; g.FightSecret(); g.RunDuel(); if (g.secretFloor == sf0) { break; } } g.SweepSecret(); }
+        for (int i = 0; i < 5; i = i + 1) { g.ClaimDaily(i); }
+        for (int i = 0; i < 3; i = i + 1) { g.ClaimChest(i); }
+        if (g.PageOpen(11)) {
+            while (g.keys > 0) { g.Treasure(); }
+            while (g.tmapScroll > 0 && !g.InDuel()) { g.DigTreasureMap(); if (g.InDuel()) { g.RunDuel(); } }
+        }
+        for (int i = 0; i < g.mails.Count; i = i + 1) { g.ClaimMail(i); }
+        for (int i = 0; i < 10; i = i + 1) { if (i != 5 && i != 6) { g.Buy(i); } }
+    }
+    public static void Run(double hours, int cls) {
+        LgGame g = new LgGame(4242, cls, "测试员");
+        g.GoMap(0);
+        double t = 0; double nextPol = 0; double nextDay = 0; int nextH = 0;
+        double lastKills = 0;
+        while (t < hours * 3600) {
+            g.Tick(0.1);
+            g.events.Clear();
+            t = t + 0.1;
+            if (t >= nextPol) {
+                bool day = t >= nextDay;
+                if (day) { nextDay = nextDay + 3 * 3600; if (t > 1) { g.clock = g.clock + 21 * 3600; g.Tick(0.01); } }
+                LgSim.Policy(g, day);
+                nextPol = t + 60;
+            }
+            if (t >= nextH * 3600) {
+                int eh = g.TotalEnh();
+                int rar = 0; for (int s = 0; s < 12; s = s + 1) { if (g.equip[s] != null) { rar = rar + g.equip[s].rar; } }
+                Console.WriteLine("h" + LgData.I(nextH) + " lv=" + LgData.I(g.level) + " rlm=" + LgData.I(g.realm) + " rb=" + LgData.I(g.rb) + " map=" + LgData.I(g.map) + " pow=" + LgData.N(g.Power()) + " world=" + LgData.N(g.WorldPow())
+                    + " kills/h=" + LgData.N(g.kills - lastKills) + " gold=" + LgData.N(g.gold) + " enh=" + LgData.I(eh) + " rar=" + LgData.I(rar) + " inner=" + LgData.I(g.innerLv)
+                    + " floor=" + LgData.I(g.floor) + " seat=" + LgData.I(g.seat) + " arena=" + LgData.I(g.arenaRank) + " ach=" + LgData.I(LgSim.Count(g.achDone)) + " codex=" + LgData.I(g.CodexCount()) + " deaths=" + LgData.I(g.deaths));
+                lastKills = g.kills;
+                nextH = nextH + 1;
+            }
+        }
+    }
+    // 长期 2 年毕业曲线快速模拟（每日模拟 10 小时挂机 + 全套日常收菜 + 跨日结算）
+    public static void RunDays(int days, int cls) {
+        LgGame g = new LgGame(4242, cls, "测试员");
+        g.GoMap(0);
+        int[] marks = new int[] { 1, 3, 7, 14, 30, 60, 90, 180, 270, 365, 540, 730 };
+        for (int d = 1; d <= days; d = d + 1) {
+            g.Offline(10 * 3600);
+            g.playTime = g.playTime + 3 * 3600;
+            g.clock = g.clock + 12 * 3600;
+            LgSim.Policy(g, true);
+            g.Offline(10 * 3600);
+            g.clock = g.clock + 12 * 3600;
+            g.NewDay(g.DayNow());
+            LgSim.Policy(g, false);
+            bool show = d == days;
+            for (int mi = 0; mi < marks.Length; mi = mi + 1) { if (marks[mi] == d) { show = true; } }
+            if (show) {
+                Console.WriteLine("d" + LgData.I(d) + " lv=" + LgData.I(g.level) + " rlm=" + LgData.I(g.realm) + " rb=" + LgData.I(g.rb) + " map=" + LgData.I(g.map)
+                    + " pow=" + LgData.N(g.Power()) + " world=" + LgData.N(g.WorldPow()) + " fl=" + LgData.I(g.floor)
+                    + " prf=" + LgData.I(g.rebirthProof) + "/" + LgData.I(g.tribProof) + " dForm=" + LgData.I(g.dragonForm)
+                    + " nbl=" + LgData.I(g.NobleRank()) + " set=" + LgData.I(g.EquipSetMinRar())
+                    + " enh=" + LgData.I(g.TotalEnh()) + " gold=" + LgData.N(g.gold) + " xw=" + LgData.N(g.xiuwei));
+            }
+        }
+    }
+    static int Count(bool[] b) { int n = 0; for (int i = 0; i < b.Length; i = i + 1) { if (b[i]) { n = n + 1; } } return n; }
+}
+

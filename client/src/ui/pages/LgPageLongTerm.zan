@@ -1,0 +1,141 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Kit;
+
+// 长线养成页签：五行修炼（离线时间池）/ 爵位系统 / 圣灵图谱 / 称谓超长天梯
+public partial class LgApp {
+    void PageWuxing() {
+        LgGame g = this.g;
+        LgUi.Inset(CX + 14, CY + 80, CW - 28, 42);
+        TL(CX + 26, CY + 101, Tr.F("wx.pool", "五行碎片：{0}  ·  修炼时间池：{1}", LgData.N(g.wuxingDust), LgData.Dur(g.wuxingPoolSec)), 0xFFFFE07A, 14, true, CW - 250);
+        TR(CX + CW - 26, CY + 101, Tr.T("wx.pooltip", "在线/离线挂机自动累积时间池"), LgUi.Dim, 12, false, 220);
+        for (int e = 0; e < 5; e = e + 1) {
+            double y = CY + 130 + e * 88;
+            int col = LgData.WuxingColor[e];
+            int lv = g.wuxingLv[e];
+            LgUi.Inset(CX + 14, y, CW - 28, 82);
+            G.Glow(CX + 56, y + 41, 30, col, 85);
+            G.Circle(CX + 56, y + 41, 22, 0xFF1A120C);
+            G.Ring(CX + 56, y + 41, 22, col, 2.2);
+            TC(CX + 56, y + 41, LgData.T("wx", LgData.WuxingName, e), col, 16, true, 38);
+            TL(CX + 94, y + 22, LgData.T("wx", LgData.WuxingName, e) + " · Lv." + LgData.I(lv) + " / 50", col, 15, true, 240);
+            TL(CX + 94, y + 44, LgData.T("wxstat", LgData.WuxingStat, e) + " +" + LgData.Pct(g.WuxingVal(e)), LgUi.Green, 13, true, 260);
+            LgUi.Bar(CX + 94, y + 60, 220, 8, lv / 50.0, G.Lerp(col, 0xFF201610, 0.5), col);
+            double dc = g.WuxingDustCost(e); double tc = g.WuxingTimeCost(e);
+            bool ok = lv < 50 && g.wuxingDust >= dc && g.wuxingPoolSec >= tc;
+            TL(CX + 334, y + 26, Tr.F("wx.cost1", "碎片：{0} / {1}", LgData.N(g.wuxingDust), LgData.N(dc)), g.wuxingDust >= dc ? LgUi.Paper : LgUi.Red, 12.5, false, 240);
+            TL(CX + 334, y + 50, Tr.F("wx.cost2", "时间：{0}", LgData.Dur(tc)), g.wuxingPoolSec >= tc ? LgUi.Paper : LgUi.Red, 12.5, false, 240);
+            if (LgUi.BtnC(CX + CW - 134, y + 22, 106, 38, lv >= 50 ? Tr.T("ui.max", "已满级") : Tr.T("wx.up", "五行修炼"), ok, 1)) {
+                if (g.WuxingUp(e)) { this.fx.Burst(CX + 56, y + 41, 28, col, 240, 3); Sfx.Mult(); }
+            }
+        }
+    }
+
+    void PageNoble() {
+        LgGame g = this.g;
+        int r = g.NobleRank();
+        string rName = LgData.T("noble", LgData.NobleName, r);
+        double next = g.NobleNextNeed();
+        // 左卡：爵位徽章与捐献
+        LgUi.Inset(CX + 14, CY + 80, 316, CH - 94);
+        double cx = CX + 172; double cy = CY + 174;
+        G.Glow(cx, cy, 74, 0xFFFFD04A, 85);
+        G.Circle(cx, cy, 48, 0xFF2E1A0E);
+        G.Ring(cx, cy, 48, 0xFFFFDF8A, 2.6);
+        G.Ring(cx, cy, 42, 0x70FFE8A0, 1.2);
+        TC(cx, cy, rName, 0xFFFFE89A, 24, true, 80);
+        TC(cx, CY + 236, Tr.F("noble.pts", "当前爵位积分：{0}", LgData.N(g.noblePts)), LgUi.Paper, 13.5, true, 290);
+        TC(cx, CY + 254, Tr.F("noble.pos", "全服捐献排名：第 {0} 名", LgData.I(g.NobleRankPos())), 0xFF7AD8FF, 12, true, 290);
+        double frac = r + 1 < LgData.NobleNeed.Length ? Math.Min(1.0, g.noblePts / Math.Max(1.0, next)) : 1.0;
+        LgUi.Bar(CX + 34, CY + 268, 276, 11, frac, 0xFF8A5A18, 0xFFFFD86A);
+        TC(cx, CY + 292, r + 1 < LgData.NobleNeed.Length ? Tr.F("noble.next", "下一爵位「{0}」需 {1} 分", LgData.T("noble", LgData.NobleName, r + 1), LgData.N(next)) : Tr.T("noble.max", "已登顶至高爵位「亲王」！"), LgUi.Gold, 12, true, 290);
+        LgUi.KV(CX + 34, CY + 318, Tr.T("noble.atk", "爵位主属性"), "+" + LgData.Pct(r * 0.025), LgUi.Green);
+        LgUi.KV(CX + 34, CY + 340, Tr.T("noble.hp", "爵位生命"), "+" + LgData.Pct(r * 0.025), LgUi.Green);
+        if (LgUi.BtnC(CX + 34, CY + 378, 134, 38, Tr.T("noble.dgold2", "捐1万金(+200分)"), g.gold >= 10000, 1)) {
+            if (g.DonateNobleGold()) { this.fx.Burst(cx, cy, 24, LgUi.Gold, 220, 3); Sfx.Coin(); }
+        }
+        if (LgUi.BtnC(CX + 176, CY + 378, 134, 38, Tr.T("noble.dgoldbig", "捐百万金(+2000)"), g.gold >= 1000000, 1)) {
+            if (g.DonateNobleGoldBig()) { this.fx.Burst(cx, cy, 36, LgUi.Gold, 260, 3); Sfx.Win(); }
+        }
+        if (LgUi.BtnC(CX + 34, CY + 424, 276, 38, Tr.T("noble.dingot", "元宝捐献（50元宝 → +800分）"), g.ingot >= 50, 2)) {
+            if (g.DonateNobleIngot()) { this.fx.Burst(cx, cy, 34, 0xFFFF8AC0, 260, 3); Sfx.Win(); }
+        }
+        WrapN(CX + 34, CY + 474, 276, Tr.T("noble.note2", "每晋升一阶爵位，永久获得全属性 +2.5%。高阶爵位限全服名额（公爵前9名、大公前4名、亲王第1名），需同时满足积分与排名！"), LgUi.Dim, 11.5, 4);
+        // 右卡：九阶爵位谱
+        double rx = CX + 340; double rw = CW - 354;
+        LgUi.Inset(rx, CY + 80, rw, CH - 94);
+        TL(rx + 16, CY + 100, Tr.T("noble.ladder", "九阶爵位封赏一览"), LgUi.Gold, 15, true, rw - 32);
+        for (int i = 0; i < LgData.NobleName.Length; i = i + 1) {
+            double y = CY + 124 + i * 48;
+            bool cur = i == r; bool got = i <= r;
+            G.RRect(rx + 14, y, rw - 28, 42, 4, cur ? 0xFF3E2A12 : (got ? 0xFF201810 : 0xFF120D0A));
+            G.RStroke(rx + 14, y, rw - 28, 42, 4, cur ? LgUi.Gold : (got ? 0xFF7A5A2A : 0xFF3A2C20), cur ? 1.6 : 1.0);
+            TL(rx + 24, y + 21, LgData.T("noble", LgData.NobleName, i), cur ? 0xFFFFE89A : (got ? LgUi.Paper : LgUi.Dim), 13.5, true, 88);
+            int lim = LgData.NobleSeatLimit[i];
+            string seatS = lim == 1 ? Tr.T("noble.top1", "第1名") : (lim < 100 ? Tr.F("noble.topn", "前{0}名", LgData.I(lim)) : "");
+            TL(rx + 114, y + 21, Tr.F("noble.req", "需 {0} 分", LgData.N(LgData.NobleNeed[i])) + (seatS != "" ? " · " + seatS : ""), lim < 100 ? 0xFF7AD8FF : LgUi.Dim, 11.5, false, 152);
+            TR(rx + rw - 22, y + 21, Tr.F("noble.bon", "全属性 +{0}", LgData.Pct(i * 0.025)), got ? LgUi.Green : 0xFF5A4E44, 12, true, 120);
+        }
+    }
+
+    void PageAtlas() {
+        LgGame g = this.g;
+        double rm = 1.0 + g.rb * 0.10;
+        LgUi.Inset(CX + 14, CY + 80, CW - 28, 44);
+        TL(CX + 26, CY + 102, Tr.F("atlas.top", "图谱积分：{0}  ·  转生放大：×{1}", LgData.N(g.atlasPts), LgData.Dec(rm)), 0xFFFFE07A, 14, true, 400);
+        TR(CX + CW - 26, CY + 102, Tr.F("atlas.sum", "总加成：主属性 +{0} · 生命 +{1}", LgData.N(g.AtlasAtkBonus()), LgData.N(g.AtlasHpBonus())), LgUi.Green, 13, true, 320);
+        for (int i = 0; i < 8; i = i + 1) {
+            double x = CX + 14 + (i % 4) * 184;
+            double y = CY + 134 + (i / 4) * 218;
+            double w = 176; double h = 208;
+            int col = LgData.AtlasColor[i];
+            int lv = g.atlasLv[i];
+            double cost = g.AtlasCost(i);
+            LgUi.Inset(x, y, w, h);
+            if (lv > 0) { G.RStroke(x, y, w, h, 5, col, 1.4); }
+            G.Glow(x + w / 2, y + 54, 42, col, lv > 0 ? 95 : 40);
+            G.Diamond(x + w / 2, y + 54, 24, 0xFF1A120C);
+            G.Diamond(x + w / 2, y + 54, 20, lv > 0 ? col : 0xFF4A3C32);
+            TC(x + w / 2, y + 54, "Lv." + LgData.I(lv), 0xFFFFFFFF, 12, true, 36);
+            TC(x + w / 2, y + 96, LgData.T("atlas", LgData.AtlasName, i), lv > 0 ? col : LgUi.Paper, 14.5, true, w - 16);
+            double atkN = lv > 0 ? Math.Floor((4 + i * 2.5) * Math.Pow(1.16, lv - 1) * rm) : 0;
+            double hpN = lv > 0 ? Math.Floor((35 + i * 20) * Math.Pow(1.16, lv - 1) * rm) : 0;
+            TC(x + w / 2, y + 118, Tr.F("atlas.val", "攻 +{0} · 血 +{1}", LgData.N(atkN), LgData.N(hpN)), lv > 0 ? LgUi.Green : LgUi.Dim, 11.5, false, w - 14);
+            TC(x + w / 2, y + 142, lv < 10 ? Tr.F("atlas.cost", "消耗积分 {0}", LgData.N(cost)) : Tr.T("ui.max", "已满级"), g.atlasPts >= cost ? LgUi.Gold : LgUi.Red, 12, true, w - 14);
+            if (LgUi.BtnC(x + 18, y + 162, w - 36, 32, lv == 0 ? Tr.T("atlas.act", "点亮圣灵") : Tr.T("atlas.up", "升星翻倍"), lv < 10 && g.atlasPts >= cost, 1)) {
+                if (g.AtlasUp(i)) { this.fx.Burst(x + w / 2, y + 54, 28, col, 240, 3); Sfx.Win(); }
+            }
+        }
+    }
+
+    void PageRankTitle() {
+        LgGame g = this.g;
+        int lv = g.rankTitleLv;
+        string curName = LgData.T("rtitle", LgData.RankTitle, lv);
+        LgUi.Inset(CX + 14, CY + 80, CW - 28, 108);
+        TL(CX + 28, CY + 102, Tr.F("rtitle.cur", "当前修真称谓：「{0}」（第 {1}/20 阶）", curName, LgData.I(lv + 1)), 0xFFFFE07A, 16, true, 460);
+        TL(CX + 28, CY + 128, Tr.F("rtitle.bon", "永久加成：主属性 +{0} · 生命 +{1} · 暴击 +{2}", LgData.Pct(lv * 0.015), LgData.Pct(lv * 0.02), LgData.Pct(lv * 0.002)), LgUi.Green, 13, true, 480);
+        if (lv < LgData.RankTitle.Length - 1) {
+            double hc = g.RankTitleHonorCost(); double gc = g.RankTitleGoldCost();
+            TL(CX + 28, CY + 154, Tr.F("rtitle.cost", "晋升「{0}」需：荣誉 {1} · 金币 {2}", LgData.T("rtitle", LgData.RankTitle, lv + 1), LgData.N(hc), LgData.N(gc)), g.honor >= hc && g.gold >= gc ? LgUi.Paper : LgUi.Red, 12.5, false, 480);
+            if (LgUi.BtnC(CX + CW - 164, CY + 114, 136, 42, Tr.T("rtitle.up", "晋升称谓"), g.honor >= hc && g.gold >= gc, 1)) {
+                if (g.UpgradeRankTitle()) { this.fx.Burst(CX + CW / 2, CY + 130, 36, LgUi.Gold, 280, 3.2); Sfx.Win(); }
+            }
+        } else {
+            TL(CX + 28, CY + 154, Tr.T("rtitle.max", "已证道最高称谓「大罗道祖」！"), LgUi.Gold, 13.5, true, 480);
+        }
+        // 20 阶天梯阵列（4 列 × 5 行）
+        for (int i = 0; i < LgData.RankTitle.Length; i = i + 1) {
+            double x = CX + 14 + (i % 4) * 184;
+            double y = CY + 198 + (i / 4) * 76;
+            double w = 176; double h = 68;
+            bool cur = i == lv; bool got = i <= lv;
+            G.RRect(x, y, w, h, 4, cur ? 0xFF3E2A12 : (got ? 0xFF201810 : 0xFF120D0A));
+            G.RStroke(x, y, w, h, 4, cur ? LgUi.Gold : (got ? 0xFF8A6838 : 0xFF3A2C20), cur ? 1.8 : 1.0);
+            TL(x + 10, y + 18, LgData.I(i + 1) + ". " + LgData.T("rtitle", LgData.RankTitle, i), cur ? 0xFFFFE89A : (got ? LgUi.Paper : LgUi.Dim), 13.5, true, w - 20);
+            TL(x + 10, y + 40, Tr.F("rtitle.rowbon", "攻+{0} 血+{1}", LgData.Pct(i * 0.015), LgData.Pct(i * 0.02)), got ? LgUi.Green : 0xFF5A4E44, 11.5, false, w - 20);
+            if (cur) { G.TextR(x + w - 8, y + 56, Tr.T("rtitle.now", "当前"), LgUi.Gold, 10.5, true); }
+        }
+    }
+}

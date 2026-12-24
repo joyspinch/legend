@@ -1,0 +1,343 @@
+using System;
+using System.Collections.Generic;
+using Kit;
+
+// Phase 2 核心养成系统：40 孔宝石镶嵌（8部位×5孔 + 6宝石 + 变异天赋 + 共鸣）与天书特戒负重 BD。
+public partial class LgGame {
+    // ---------------- 40 孔宝石系统 ----------------
+    public int SocketIdx(int part, int k) { return part * LgData.GemSockets + k; }
+    public int GemCount(int t, int lv) {
+        if (t < 0 || t >= LgData.GemTypes || lv < 1 || lv > 10) { return 0; }
+        return this.gemInv[t * 12 + lv];
+    }
+    public int TotalInlaidGems() {
+        int n = 0;
+        for (int i = 0; i < 40; i = i + 1) { if (this.gemSocketLv[i] > 0) { n = n + 1; } }
+        return n;
+    }
+    public int TotalGemCount() {
+        int n = this.TotalInlaidGems();
+        for (int i = 0; i < this.gemInv.Length; i = i + 1) { n = n + this.gemInv[i]; }
+        return n;
+    }
+    public int MaxInlaidGemLv() {
+        int mx = 0;
+        for (int i = 0; i < 40; i = i + 1) { if (this.gemSocketLv[i] > mx) { mx = this.gemSocketLv[i]; } }
+        return mx;
+    }
+    public int OpenSocketCount(int part) {
+        int n = 0;
+        for (int k = 0; k < LgData.GemSockets; k = k + 1) { if (this.gemSocketOpen[this.SocketIdx(part, k)]) { n = n + 1; } }
+        return n;
+    }
+    public int SocketOpenIron(int k) { int[] t = new int[] { 0, 3, 8, 18, 35 }; return k >= 0 && k < 5 ? t[k] : 35; }
+    public double SocketOpenGold(int k) { double[] t = new double[] { 0, 3000, 12000, 40000, 120000 }; return k >= 0 && k < 5 ? t[k] : 120000; }
+
+    public bool UnlockGemSocket(int part, int k) {
+        if (part < 0 || part >= LgData.GemParts || k <= 0 || k >= LgData.GemSockets) { return false; }
+        int idx = this.SocketIdx(part, k);
+        if (this.gemSocketOpen[idx]) { return false; }
+        if (!this.gemSocketOpen[idx - 1]) { this.Toast(Tr.T("gem.needprev", "请先解锁前一个宝石孔位")); return false; }
+        int needIron = this.SocketOpenIron(k);
+        double needGold = this.SocketOpenGold(k);
+        if (this.iron < needIron || this.gold < needGold) { this.Toast(Tr.T("toast.noiron", "黑铁或金币不足")); return false; }
+        this.iron = this.iron - needIron;
+        this.gold = this.gold - needGold;
+        this.gemSocketOpen[idx] = true;
+        this.needImmediateSave = true;
+        this.Toast(Tr.F("gem.unlocked", "已打通「{0}」第 {1} 孔", LgData.SlotShort(LgData.GemPartSlot[part]), LgData.I(k + 1)));
+        return true;
+    }
+
+    public int PartResTier(int part) {
+        int minLv = 99;
+        for (int k = 0; k < LgData.GemSockets; k = k + 1) {
+            int idx = this.SocketIdx(part, k);
+            if (!this.gemSocketOpen[idx] || this.gemSocketLv[idx] <= 0) { return 0; }
+            if (this.gemSocketLv[idx] < minLv) { minLv = this.gemSocketLv[idx]; }
+        }
+        if (minLv >= 7) { return 3; }
+        if (minLv >= 5) { return 2; }
+        if (minLv >= 3) { return 1; }
+        return 0;
+    }
+    public double PartResBonus(int part) {
+        int t = this.PartResTier(part);
+        return t == 3 ? 0.14 : (t == 2 ? 0.07 : (t == 1 ? 0.03 : 0));
+    }
+    public double TotalGemResBonus() {
+        double s = 0;
+        for (int p = 0; p < LgData.GemParts; p = p + 1) { s = s + this.PartResBonus(p); }
+        return s;
+    }
+
+    public bool InlaySocket(int part, int k, int type, int lv) {
+        if (part < 0 || part >= LgData.GemParts || k < 0 || k >= LgData.GemSockets) { return false; }
+        if (type < 0 || type >= LgData.GemTypes || lv < 1 || lv > 10) { return false; }
+        int idx = this.SocketIdx(part, k);
+        if (!this.gemSocketOpen[idx]) { this.Toast(Tr.T("gem.locked", "该孔位尚未打通")); return false; }
+        if (this.gemInv[type * 12 + lv] <= 0) { return false; }
+        // 卸下旧宝石放回库存
+        if (this.gemSocketLv[idx] > 0 && this.gemSocketType[idx] >= 0) {
+            int ot = this.gemSocketType[idx]; int ol = this.gemSocketLv[idx];
+            this.gemInv[ot * 12 + ol] = this.gemInv[ot * 12 + ol] + 1;
+        }
+        this.gemInv[type * 12 + lv] = this.gemInv[type * 12 + lv] - 1;
+        this.gemSocketType[idx] = type;
+        this.gemSocketLv[idx] = lv;
+        // 若宝石 >= 4 级且尚无变异天赋，自动消耗一枚待注入变异灵晶
+        if (lv >= 4 && this.gemSocketMut[idx] == 0) {
+            for (int m = 1; m <= 4; m = m + 1) {
+                if (this.gemMutPool[m] > 0) {
+                    this.gemMutPool[m] = this.gemMutPool[m] - 1;
+                    this.gemSocketMut[idx] = m;
+                    break;
+                }
+            }
+        } else if (lv < 4) {
+            this.gemSocketMut[idx] = 0;
+        }
+        this.dirty = true;
+        int mx = this.MaxInlaidGemLv();
+        if (mx > this.cnt[10]) { this.cnt[10] = mx; }
+        this.CheckAch();
+        return true;
+    }
+
+    public bool RemoveSocketGem(int part, int k) {
+        if (part < 0 || part >= LgData.GemParts || k < 0 || k >= LgData.GemSockets) { return false; }
+        int idx = this.SocketIdx(part, k);
+        if (this.gemSocketLv[idx] <= 0 || this.gemSocketType[idx] < 0) { return false; }
+        int ot = this.gemSocketType[idx]; int ol = this.gemSocketLv[idx];
+        this.gemInv[ot * 12 + ol] = this.gemInv[ot * 12 + ol] + 1;
+        if (this.gemSocketMut[idx] >= 1 && this.gemSocketMut[idx] <= 4) {
+            this.gemMutPool[this.gemSocketMut[idx]] = this.gemMutPool[this.gemSocketMut[idx]] + 1;
+        }
+        this.gemSocketType[idx] = -1;
+        this.gemSocketLv[idx] = 0;
+        this.gemSocketMut[idx] = 0;
+        this.dirty = true;
+        return true;
+    }
+
+    public int AutoInlayPart(int part) {
+        int[] prio = new int[] { 0, 4, 5, 2, 3, 1 };
+        int changed = 0;
+        for (int k = 0; k < LgData.GemSockets; k = k + 1) {
+            int idx = this.SocketIdx(part, k);
+            if (!this.gemSocketOpen[idx]) { continue; }
+            int curLv = this.gemSocketLv[idx];
+            int bestT = -1; int bestLv = curLv;
+            for (int lv = 10; lv > curLv; lv = lv - 1) {
+                for (int pi = 0; pi < prio.Length; pi = pi + 1) {
+                    int t = prio[pi];
+                    if (this.gemInv[t * 12 + lv] > 0) { bestT = t; bestLv = lv; break; }
+                }
+                if (bestT >= 0) { break; }
+            }
+            if (bestT >= 0 && this.InlaySocket(part, k, bestT, bestLv)) { changed = changed + 1; }
+        }
+        return changed;
+    }
+
+    public int AutoInlayAll() {
+        int total = 0;
+        for (int p = 0; p < LgData.GemParts; p = p + 1) { total = total + this.AutoInlayPart(p); }
+        if (total > 0) { this.Toast(Tr.F("gem.autoinlayed", "一键镶嵌替换 {0} 颗高阶宝石", LgData.I(total))); }
+        return total;
+    }
+
+    public bool MergeGem(int t, int lv) {
+        if (t < 0 || t >= LgData.GemTypes || lv < 1 || lv >= 10 || this.gemInv[t * 12 + lv] < 3) { return false; }
+        double g = 200 * lv * lv;
+        if (this.gold < g) { this.Toast(Tr.F("toast.mergegold", "合成需要 {0} 金币", LgData.N(g))); return false; }
+        this.gold = this.gold - g;
+        this.gemInv[t * 12 + lv] = this.gemInv[t * 12 + lv] - 3;
+        this.gemInv[t * 12 + lv + 1] = this.gemInv[t * 12 + lv + 1] + 1;
+        this.needImmediateSave = true;
+        if (lv + 1 >= 4 && this.rngRefine.Unit() < 0.15) {
+            int mut = 1 + this.rngRefine.Range(4);
+            this.gemMutPool[mut] = this.gemMutPool[mut] + 1;
+            // 优先直接注入已有 >=4 级未变异宝石孔位
+            for (int i = 0; i < 40; i = i + 1) {
+                if (this.gemSocketLv[i] >= 4 && this.gemSocketMut[i] == 0) {
+                    this.gemSocketMut[i] = mut;
+                    this.gemMutPool[mut] = this.gemMutPool[mut] - 1;
+                    this.dirty = true;
+                    break;
+                }
+            }
+            this.Broadcast(Tr.F("bc.gemmut", "【变异】{0} 合成 {1} 时觉醒变异天赋「{2}」！", this.name, LgData.T("gem", LgData.Gem, t) + " Lv." + LgData.I(lv + 1), LgData.T("gemmut", LgData.GemMut, mut)), 0xFFC878FF);
+        }
+        return true;
+    }
+
+    public bool CanMergeAnyGem() {
+        for (int t = 0; t < LgData.GemTypes; t = t + 1) {
+            for (int lv = 1; lv < 10; lv = lv + 1) {
+                if (this.gemInv[t * 12 + lv] >= 3 && this.gold >= 200 * lv * lv) { return true; }
+            }
+        }
+        return false;
+    }
+
+    public int MergeAllGems() {
+        int total = 0;
+        for (int t = 0; t < LgData.GemTypes; t = t + 1) {
+            for (int lv = 1; lv < 10; lv = lv + 1) {
+                double g = 200 * lv * lv;
+                while (this.gemInv[t * 12 + lv] >= 3 && this.gold >= g) {
+                    if (!this.MergeGem(t, lv)) { break; }
+                    total = total + 1;
+                }
+            }
+        }
+        return total;
+    }
+
+    public bool CraftGemFromDust() {
+        if (this.gemDust < 10) { this.Toast(Tr.T("gem.nodust", "需要 10 枚宝石碎片方可凝炼 1 级宝石")); return false; }
+        this.gemDust = this.gemDust - 10;
+        int gt = this.rngDrop.Range(LgData.GemTypes);
+        this.gemInv[gt * 12 + 1] = this.gemInv[gt * 12 + 1] + 1;
+        this.Toast(Tr.F("gem.crafted", "凝炼成功：获得 {0} 1 级", LgData.T("gem", LgData.Gem, gt)));
+        return true;
+    }
+
+    public int PendingMutCount() {
+        int n = 0;
+        for (int m = 1; m <= 4; m = m + 1) { n = n + this.gemMutPool[m]; }
+        return n;
+    }
+
+    // ---------------- 天书与特戒 BD 系统 ----------------
+    public int BookWeightCap() { return 4 + this.rb; }
+    public int BookWeightUsed() {
+        int w = 0;
+        for (int i = 0; i < this.books.Count; i = i + 1) {
+            if (this.books[i].equipped) { w = w + this.books[i].Weight(); }
+        }
+        return w;
+    }
+    public int EquippedBookCount() {
+        int n = 0;
+        for (int i = 0; i < this.books.Count; i = i + 1) { if (this.books[i].equipped) { n = n + 1; } }
+        return n;
+    }
+    public bool HasSpecialBook(int kind) {
+        for (int i = 0; i < this.books.Count; i = i + 1) {
+            if (this.books[i].equipped && this.books[i].kind == kind) { return true; }
+        }
+        return false;
+    }
+    public bool ToggleBook(int idx) {
+        if (idx < 0 || idx >= this.books.Count) { return false; }
+        LgBook b = this.books[idx];
+        if (b.equipped) {
+            b.equipped = false; this.dirty = true; this.Refresh(); return true;
+        }
+        if (b.IsSpecial() && this.HasSpecialBook(b.kind)) {
+            this.Toast(Tr.T("book.dup", "同类特效天书只能同时佩戴一本")); return false;
+        }
+        if (this.BookWeightUsed() + b.Weight() > this.BookWeightCap()) {
+            this.Toast(Tr.F("book.overweight", "负重不足（当前 {0}/{1}，转生可提升负重上限）", LgData.I(this.BookWeightUsed()), LgData.I(this.BookWeightCap())));
+            return false;
+        }
+        b.equipped = true; this.dirty = true; this.Refresh(); return true;
+    }
+    public LgBook RollBook(int minRar, double specialChance, KRng r) {
+        bool sp = r.Unit() < specialChance;
+        int kind = sp ? (6 + r.Range(6)) : r.Range(6);
+        int rar = minRar;
+        double u = r.Unit() * 100.0;
+        int rolled = u < 4 ? 5 : (u < 16 ? 4 : (u < 42 ? 3 : (u < 75 ? 2 : 1)));
+        if (rolled > rar) { rar = rolled; }
+        if (sp && rar < 3) { rar = 3; }
+        int coef = 75 + r.Range(115);
+        if (r.Range(100) < 12) { coef = coef + 30 + r.Range(41); }
+        if (coef > 260) { coef = 260; }
+        return LgBook.Make(kind, rar, coef);
+    }
+    public bool AddBook(LgBook b) {
+        if (b == null) { return false; }
+        if (this.books.Count >= 60) {
+            // 满 60 本时自动拆解最弱的未装备未锁定普通天书
+            int worst = -1; double ws = 1e18;
+            for (int i = 0; i < this.books.Count; i = i + 1) {
+                LgBook x = this.books[i];
+                if (!x.equipped && !x.locked && !x.IsSpecial() && x.Score() < ws) { ws = x.Score(); worst = i; }
+            }
+            if (worst >= 0) { this.SalvageBook(worst); }
+            else { this.xiuwei = this.xiuwei + 120; return false; }
+        }
+        this.books.Add(b);
+        return true;
+    }
+    public double StudyGoldCost() { return Math.Floor(6000 * (1.0 + this.level / 12.0)); }
+    public double StudyXiuweiCost() { return Math.Floor(240 + this.level * 12); }
+    public LgBook StudyBookGold() {
+        double g = this.StudyGoldCost(); double xw = this.StudyXiuweiCost();
+        if (this.gold < g) { this.Toast(Tr.T("toast.nogold", "金币不足")); return null; }
+        if (this.xiuwei < xw) { this.Toast(Tr.T("toast.noxw", "修为不足（挂机击杀可获得修为）")); return null; }
+        this.gold = this.gold - g; this.xiuwei = this.xiuwei - xw;
+        this.needImmediateSave = true;
+        LgBook b = this.RollBook(1, 0.16, this.rngTreasure);
+        this.AddBook(b);
+        if (b.IsSpecial()) {
+            this.Broadcast(Tr.F("bc.book", "【秘典】{0} 参悟古籍，习得特效天书《{1}》！", this.name, b.Name()), LgData.BookColor[b.kind]);
+        }
+        this.Toast(Tr.F("book.got", "研习获得：{0}（系数 {1}%）", b.Name(), LgData.I(b.coef)));
+        return b;
+    }
+    public LgBook StudyBookIngot() {
+        if (this.ingot < 120) { this.Toast(Tr.T("toast.nocur", "货币不足")); return null; }
+        this.ingot = this.ingot - 120;
+        this.needImmediateSave = true;
+        LgBook b = this.RollBook(3, 0.45, this.rngTreasure);
+        this.AddBook(b);
+        if (b.IsSpecial()) {
+            this.Broadcast(Tr.F("bc.book", "【秘典】{0} 参悟古籍，习得特效天书《{1}》！", this.name, b.Name()), LgData.BookColor[b.kind]);
+        }
+        this.Toast(Tr.F("book.got", "研习获得：{0}（系数 {1}%）", b.Name(), LgData.I(b.coef)));
+        return b;
+    }
+    public bool SalvageBook(int idx) {
+        if (idx < 0 || idx >= this.books.Count) { return false; }
+        LgBook b = this.books[idx];
+        if (b.equipped || b.locked) { this.Toast(Tr.T("book.nosalvage", "已佩戴或已锁定的天书无法分解")); return false; }
+        double xw = Math.Floor(120 * LgData.RarMul[b.rar] * (b.IsSpecial() ? 2.5 : 1.0));
+        double g = Math.Floor(1800 * LgData.RarMul[b.rar]);
+        this.xiuwei = this.xiuwei + xw; this.gold = this.gold + g;
+        this.books.RemoveAt(idx);
+        return true;
+    }
+    public int AutoEquipBooks() {
+        for (int i = 0; i < this.books.Count; i = i + 1) { this.books[i].equipped = false; }
+        int cap = this.BookWeightCap(); int used = 0; int eqN = 0;
+        // 1. 优先佩戴最高分且不重复的特效天书（最多留 1 点负重给主属性书，若负重 >= 5）
+        int spBudget = cap >= 8 ? 8 : (cap >= 4 ? 4 : 0);
+        while (used + 4 <= spBudget) {
+            int best = -1; double bs = -1;
+            for (int i = 0; i < this.books.Count; i = i + 1) {
+                LgBook b = this.books[i];
+                if (!b.equipped && b.IsSpecial() && !this.HasSpecialBook(b.kind) && b.Score() > bs) { bs = b.Score(); best = i; }
+            }
+            if (best < 0) { break; }
+            this.books[best].equipped = true; used = used + 4; eqN = eqN + 1;
+        }
+        // 2. 剩余负重装满最高评分普通天书（本职业主属性书优先加权）
+        while (used < cap) {
+            int best = -1; double bs = -1;
+            for (int i = 0; i < this.books.Count; i = i + 1) {
+                LgBook b = this.books[i];
+                if (b.equipped || b.IsSpecial()) { continue; }
+                double sc = b.Score() * (b.kind == this.cls ? 1.45 : (b.kind < 3 ? 0.25 : 1.0));
+                if (sc > bs) { bs = sc; best = i; }
+            }
+            if (best < 0) { break; }
+            this.books[best].equipped = true; used = used + 1; eqN = eqN + 1;
+        }
+        this.dirty = true; this.Refresh();
+        return eqN;
+    }
+}

@@ -1,0 +1,340 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Collections.Generic;
+using Kit;
+
+// 存档序列化、反 S/L 确定性随机流与反篡改校验（ZLG3 硬件绑定格式）。
+public partial class LgGame {
+    public void Save(LgSaveStore st) { this.SaveAt(st, this.clock); }
+
+    public void SaveAt(LgSaveStore st, double savedAtClock) {
+        if (!this.SanityAudit()) {
+            this.Toast(Tr.T("anti.mem", "检测到异常数据篡改，已阻止写入污染存档"));
+            return;
+        }
+        this.saveEpoch = this.saveEpoch + 1;
+        st.SetInt("ver", 3);
+        st.Set("epoch", Convert.ToString(this.saveEpoch));
+        st.Set("powSnap", LgGame.D(this.Power()));
+        // 5 路独立确定性随机游标（防 S/L 刷强化/洗炼/祝福/寻宝/掉落）
+        st.SetInt("rngEnh", this.rngEnh.state);
+        st.SetInt("rngRef", this.rngRefine.state);
+        st.SetInt("rngBls", this.rngBless.state);
+        st.SetInt("rngTrs", this.rngTreasure.state);
+        st.SetInt("rngDrp", this.rngDrop.state);
+
+        st.Set("name", this.name); st.SetInt("nA", this.nA); st.SetInt("nB", this.nB); st.SetInt("cls", this.cls); st.SetInt("level", this.level); st.SetInt("rb", this.rb); st.SetInt("realm", this.realm);
+        st.Set("exp", LgGame.D(this.exp)); st.Set("gold", LgGame.D(this.gold)); st.Set("ingot", LgGame.D(this.ingot));
+        st.Set("stones", LgGame.D(this.stones)); st.Set("iron", LgGame.D(this.iron)); st.Set("pages", LgGame.D(this.pages)); st.Set("keys", LgGame.D(this.keys));
+        st.Set("honor", LgGame.D(this.honor)); st.Set("contrib", LgGame.D(this.contrib)); st.Set("xiuwei", LgGame.D(this.xiuwei));
+        st.Set("oils", LgGame.D(this.oils)); st.Set("pills", LgGame.D(this.breakPills)); st.SetInt("wepLuck", this.wepLuck); st.SetInt("enhPity", this.enhFailStreak);
+        st.SetInt("hpPot", this.hpPot); st.SetInt("sunPot", this.sunPot); st.SetInt("atkElixir", this.atkElixir); st.Set("elixirT", LgGame.D(this.elixirT)); st.SetInt("autoPot", this.autoPot ? 1 : 0);
+        // 设置项持久化
+        st.SetInt("setHpPct", this.hpPotPct); st.SetInt("setSunPct", this.sunPotPct);
+        st.SetInt("setRetreat", this.autoRetreat ? 1 : 0); st.SetInt("setKeepCoef", this.keepCoefMin);
+        st.SetInt("setAutoEq", this.autoEquipOnDrop ? 1 : 0); st.SetInt("setCmpTip", this.showCompareTip ? 1 : 0);
+        st.SetInt("setQuiet", this.quietCombat ? 1 : 0); st.SetInt("setDmgTxt", this.dmgTextMode);
+        st.SetInt("setShake", this.shakeOn ? 1 : 0); st.SetInt("setBeamRar", this.beamMinRar);
+        st.SetInt("setDanmaku", this.danmakuMode); st.SetInt("setAiChat", this.showAiChat ? 1 : 0);
+        st.SetInt("setSysBc", this.showSysBc ? 1 : 0); st.SetInt("setSaveSec", this.saveInterval);
+        st.SetInt("setGuideHi", this.guideHighlight ? 1 : 0);
+        st.SetInt("setMVol", (int)Math.Round(this.savedMasterVol * 100));
+        st.SetInt("setSVol", (int)Math.Round(this.savedSfxVol * 100));
+
+        string eq = "";
+        for (int i = 0; i < LgData.Slots; i = i + 1) { if (i > 0) { eq = eq + ","; } eq = eq + (this.equip[i] == null ? "-" : this.equip[i].Code()); }
+        st.Set("equip", eq); st.Set("slotEnh", LgGame.Join(this.slotEnh));
+        st.Set("bag", LgGame.Items(this.bag)); st.Set("wh", LgGame.Items(this.wh));
+        st.Set("skill", LgGame.Join(this.skillLv)); st.Set("skillOn", LgGame.Bits(this.skillOn));
+        st.Set("skMode", LgGame.Join(this.skillMode)); st.Set("skBrk", LgGame.Join(this.skillBreak)); st.Set("skRune", LgGame.Join(this.skillRune));
+        st.SetInt("inner", this.innerLv);
+        st.Set("runes", LgGame.Join(this.runes)); st.SetInt("dForm", this.dragonForm); st.Set("dAttr", LgGame.Join(this.dragonAttr));
+        st.SetInt("spS", this.spiritStoneS); st.SetInt("spM", this.spiritStoneM); st.SetInt("spL", this.spiritStoneL);
+        st.SetInt("rbPrf", this.rebirthProof); st.SetInt("trPrf", this.tribProof); st.SetInt("tmap", this.tmapScroll); st.SetInt("tmapD", this.tmapDone);
+        st.SetInt("wbCor", this.wbCore); st.SetInt("corFl", this.corFails); st.SetInt("corRs", this.corResets);
+        st.SetInt("lOre", this.legendOre); st.SetInt("lCult", this.legendCultLv);
+        st.Set("wxLv", LgGame.Join(this.wuxingLv)); st.Set("wxDust", LgGame.D(this.wuxingDust)); st.Set("wxPool", LgGame.D(this.wuxingPoolSec));
+        st.Set("noble", LgGame.D(this.noblePts)); st.Set("atlasLv", LgGame.Join(this.atlasLv)); st.Set("atlasPts", LgGame.D(this.atlasPts));
+        st.SetInt("rTitle", this.rankTitleLv);
+        st.Set("gemST", LgGame.Join(this.gemSocketType)); st.Set("gemSL", LgGame.Join(this.gemSocketLv));
+        st.Set("gemSM", LgGame.Join(this.gemSocketMut)); st.Set("gemSO", LgGame.Bits(this.gemSocketOpen));
+        st.Set("gemInv", LgGame.Join(this.gemInv)); st.Set("gemMP", LgGame.Join(this.gemMutPool));
+        st.SetInt("gemDust", this.gemDust); st.SetInt("recMode", this.recycleMode);
+        string bks = "";
+        for (int i = 0; i < this.books.Count; i = i + 1) { if (i > 0) { bks = bks + ","; } bks = bks + this.books[i].Code(); }
+        st.Set("books", bks);
+        st.Set("codex", LgGame.Bits(this.codex)); st.Set("cdxRar", LgGame.Join(this.codexRar)); st.Set("cdxCoef", LgGame.Join(this.codexCoef)); st.Set("monKills", LgGame.Join(this.monKills));
+        st.Set("ach", LgGame.Bits(this.achDone)); st.Set("titles", LgGame.Bits(this.titleOwn)); st.SetInt("title", this.title);
+        string c = ""; for (int i = 0; i < this.cnt.Length; i = i + 1) { if (i > 0) { c = c + ","; } c = c + LgGame.D(this.cnt[i]); }
+        st.Set("cnt", c);
+        st.SetInt("map", this.map); st.SetInt("hunting", this.hunting ? 1 : 0);
+        st.Set("play", LgGame.D(this.playTime)); st.Set("kills", LgGame.D(this.kills)); st.Set("dropRar", LgGame.Join(this.dropRar));
+        st.SetInt("autoRecycle", this.autoRecycle); st.SetInt("quest", this.quest);
+        st.SetInt("bossTries", this.bossTries); st.Set("mbFirst", LgGame.Bits(this.mbFirst));
+        string lc = ""; for (int i = 0; i < 8; i = i + 1) { if (i > 0) { lc = lc + ","; } lc = lc + LgGame.D(this.lairCd[i]); }
+        st.Set("lairCd", lc); st.Set("lairFirst", LgGame.Bits(this.lairFirst));
+        st.Set("wbNext", LgGame.D(this.wbNext)); st.SetInt("wbSpawn", this.wbSpawn); st.SetInt("wbDone", this.wbDone);
+        st.SetInt("floor", this.floor); st.SetInt("corSwept", this.corSwept ? 1 : 0); st.SetInt("seat", this.seat); st.SetInt("towerTries", this.towerTries);
+        st.SetInt("arenaRank", this.arenaRank); st.SetInt("arenaTickets", this.arenaTickets); st.SetInt("arenaWins", this.arenaWins);
+        st.SetInt("escQ", this.escQ); st.Set("escEnd", LgGame.D(this.escEnd)); st.SetInt("escRuns", this.escRuns); st.SetInt("escRobs", this.escRobs);
+        st.SetInt("escRobbed", this.escRobbed ? 1 : 0); st.SetInt("escChecked", this.escChecked ? 1 : 0); st.Set("escReward", LgGame.D(this.escReward));
+        st.SetInt("guild", this.guild); st.Set("ownGuild", this.ownGuildName); st.Set("gskill", LgGame.Join(this.gskill)); st.SetInt("donated", this.donated ? 1 : 0);
+        st.SetInt("city", this.cityOwner); st.SetInt("siegeDone", this.siegeDone ? 1 : 0); st.SetInt("taxClaimed", this.taxClaimed ? 1 : 0);
+        st.SetInt("signDays", this.signDays); st.SetInt("signed", this.signed ? 1 : 0);
+        string dl = ""; for (int i = 0; i < 5; i = i + 1) { if (i > 0) { dl = dl + ","; } dl = dl + LgGame.D(this.daily[i]); }
+        st.Set("daily", dl); st.Set("dailyClaim", LgGame.Bits(this.dailyClaim)); st.Set("chest", LgGame.Bits(this.chestClaim));
+        st.Set("treasure", LgGame.D(this.treasureCount)); st.Set("shopBuy", LgGame.Join(this.shopBuy));
+        st.SetInt("secFl", this.secretFloor); st.SetInt("secSw", this.secretSwept ? 1 : 0);
+        st.Set("bankOwn", LgGame.Join(this.bankOwner)); st.Set("bankAcc", LgGame.D(this.bankAccrued));
+        st.Set("altPer", LgGame.D(this.altarPersonal)); st.Set("altSrv", LgGame.D(this.altarServer));
+        st.Set("altEnd", LgGame.D(this.altarBuffEnd)); st.SetInt("altRst", this.altarResetClaimed ? 1 : 0); st.SetInt("altYst", this.altarYestClaimed ? 1 : 0);
+        st.SetInt("worsh", this.worshipDone ? 1 : 0); st.SetInt("mktSold", this.marketSoldToday);
+        st.SetInt("mNpc", this.masterNpc); st.SetInt("mAct", this.masterAct); st.SetInt("mClm", this.masterClaimed ? 1 : 0); st.SetInt("grad", this.graduated ? 1 : 0);
+        st.Set("appNpc", LgGame.Join(this.apprenticeNpcs)); st.SetInt("appClm", this.apprenticeClaimed ? 1 : 0);
+        st.Set("gBuff", LgGame.D(this.guildBuffEnd));
+        string hg = "";
+        for (int i = 0; i < 10; i = i + 1) { if (i > 0) { hg = hg + ","; } hg = hg + (this.hallGear[i] == null ? "-" : this.hallGear[i].Code()); }
+        st.Set("hallG", hg); st.Set("hallImp", LgGame.Bits(this.hallImprinted));
+        st.Set("day", Convert.ToString(this.day));
+        string ml = "";
+        for (int i = 0; i < this.mails.Count; i = i + 1) {
+            LgMail m = this.mails[i];
+            if (i > 0) { ml = ml + "^"; }
+            ml = ml + LgData.I(m.kind) + "~" + m.a0 + "~" + m.a1 + "~" + LgGame.D(m.gold) + "~" + LgGame.D(m.ingot) + "~" + LgGame.D(m.stones) + "~" + LgGame.D(m.keys) + "~" + LgGame.D(m.honor) + "~" + (m.claimed ? "1" : "0");
+        }
+        st.Set("mail", ml);
+        double mc = Math.Max(savedAtClock, this.maxClock);
+        if (savedAtClock < this.clock - 60) { mc = savedAtClock; }
+        st.Set("savedAt", LgGame.D(savedAtClock));
+        st.Set("maxClock", LgGame.D(mc));
+        long salt = 0;
+        unchecked {
+            salt = DateTime.GetCurrentUnixMilliseconds() ^ ((long)Math.Floor(this.playTime * 1000) * 0x517CC1B727220A95L) ^ ((long)this.rng.Next() << 17) ^ this.saveEpoch;
+        }
+        st.SaveEncrypted(salt, this.saveEpoch);
+        this.needImmediateSave = false;
+    }
+
+    public double Load(LgSaveStore st) {
+        this.saveEpoch = (long)LgGame.P(st.Get("epoch", "0"));
+        int rEnh = st.GetInt("rngEnh", 0); if (rEnh != 0) { this.rngEnh = new KRng(rEnh); }
+        int rRef = st.GetInt("rngRef", 0); if (rRef != 0) { this.rngRefine = new KRng(rRef); }
+        int rBls = st.GetInt("rngBls", 0); if (rBls != 0) { this.rngBless = new KRng(rBls); }
+        int rTrs = st.GetInt("rngTrs", 0); if (rTrs != 0) { this.rngTreasure = new KRng(rTrs); }
+        int rDrp = st.GetInt("rngDrp", 0); if (rDrp != 0) { this.rngDrop = new KRng(rDrp); }
+
+        this.name = st.Get("name", this.name); this.nA = st.GetInt("nA", -1); this.nB = st.GetInt("nB", -1); this.RefreshName();
+        this.rb = Math.Max(0, Math.Min(8, st.GetInt("rb", 0)));
+        this.level = Math.Max(1, Math.Min(this.LevelCap(), st.GetInt("level", 1)));
+        string realmRaw = st.Get("realm", "");
+        if (realmRaw == "") {
+            this.realm = 0;
+            while (this.realm < LgData.RealmLv.Length && this.level > LgData.RealmLv[this.realm]) { this.realm = this.realm + 1; }
+        } else {
+            this.realm = Math.Max(0, Math.Min(LgData.RealmLv.Length, st.GetInt("realm", 0)));
+        }
+        this.exp = LgGame.P(st.Get("exp", "0")); this.gold = LgGame.P(st.Get("gold", "0")); this.ingot = LgGame.P(st.Get("ingot", "0"));
+        this.stones = LgGame.P(st.Get("stones", "0")); this.iron = LgGame.P(st.Get("iron", "0")); this.pages = LgGame.P(st.Get("pages", "0")); this.keys = LgGame.P(st.Get("keys", "0"));
+        this.honor = LgGame.P(st.Get("honor", "0")); this.contrib = LgGame.P(st.Get("contrib", "0")); this.xiuwei = LgGame.P(st.Get("xiuwei", "0"));
+        this.oils = LgGame.P(st.Get("oils", "0")); this.breakPills = LgGame.P(st.Get("pills", "0")); this.wepLuck = Math.Max(0, Math.Min(7, st.GetInt("wepLuck", 0)));
+        this.enhFailStreak = Math.Max(0, Math.Min(7, st.GetInt("enhPity", 0)));
+        this.hpPot = Math.Max(0, st.GetInt("hpPot", 10)); this.sunPot = Math.Max(0, st.GetInt("sunPot", 3));
+        this.atkElixir = Math.Max(0, st.GetInt("atkElixir", 1)); this.elixirT = LgGame.P(st.Get("elixirT", "0"));
+        this.autoPot = st.GetInt("autoPot", 1) == 1;
+        // 设置项恢复
+        this.hpPotPct = Math.Max(30, Math.Min(80, st.GetInt("setHpPct", 55)));
+        this.sunPotPct = Math.Max(15, Math.Min(50, st.GetInt("setSunPct", 28)));
+        this.autoRetreat = st.GetInt("setRetreat", 0) == 1;
+        this.keepCoefMin = Math.Max(0, Math.Min(160, st.GetInt("setKeepCoef", 0)));
+        this.autoEquipOnDrop = st.GetInt("setAutoEq", 0) == 1;
+        this.showCompareTip = st.GetInt("setCmpTip", 1) == 1;
+        this.quietCombat = st.GetInt("setQuiet", 0) == 1;
+        this.dmgTextMode = Math.Max(0, Math.Min(2, st.GetInt("setDmgTxt", 0)));
+        this.shakeOn = st.GetInt("setShake", 1) == 1;
+        this.beamMinRar = Math.Max(0, Math.Min(4, st.GetInt("setBeamRar", 0)));
+        this.danmakuMode = Math.Max(0, Math.Min(2, st.GetInt("setDanmaku", 0)));
+        this.showAiChat = st.GetInt("setAiChat", 1) == 1;
+        this.showSysBc = st.GetInt("setSysBc", 1) == 1;
+        this.saveInterval = Math.Max(10, Math.Min(60, st.GetInt("setSaveSec", 10)));
+        this.guideHighlight = st.GetInt("setGuideHi", 1) == 1;
+        this.savedMasterVol = Math.Max(0, Math.Min(1.0, st.GetInt("setMVol", 100) / 100.0));
+        this.savedSfxVol = Math.Max(0, Math.Min(1.0, st.GetInt("setSVol", 100) / 100.0));
+
+        List<string> eq = st.Get("equip", "").Split(',');
+        for (int i = 0; i < LgData.Slots && i < eq.Count; i = i + 1) { this.equip[i] = eq[i] == "-" || eq[i] == "" ? null : LgItem.Parse(eq[i]); }
+        string seStr = st.Get("slotEnh", "");
+        if (seStr != "") {
+            LgGame.Split(seStr, this.slotEnh);
+        } else {
+            for (int i = 0; i < LgData.Slots; i = i + 1) {
+                if (this.equip[i] != null && this.equip[i].enh > 0) { this.slotEnh[i] = Math.Min(15, this.equip[i].enh); }
+            }
+        }
+        for (int i = 0; i < LgData.Slots; i = i + 1) {
+            this.slotEnh[i] = Math.Max(0, Math.Min(15, this.slotEnh[i]));
+            if (this.equip[i] != null) { this.equip[i].enh = 0; }
+        }
+        LgGame.ReadItems(st.Get("bag", ""), this.bag); LgGame.ReadItems(st.Get("wh", ""), this.wh);
+        for (int i = 0; i < this.bag.Count; i = i + 1) { this.bag[i].enh = 0; }
+        for (int i = 0; i < this.wh.Count; i = i + 1) { this.wh[i].enh = 0; }
+        LgGame.Split(st.Get("skill", ""), this.skillLv);
+        for (int k = 0; k < LgData.SkillCount; k = k + 1) { this.skillOn[k] = true; if (this.SkillOpen(k) && this.skillLv[k] <= 0) { this.skillLv[k] = 1; } }
+        string skOn = st.Get("skillOn", "");
+        if (skOn != "") { LgGame.ReadBits(skOn, this.skillOn); }
+        LgGame.Split(st.Get("skMode", ""), this.skillMode);
+        LgGame.Split(st.Get("skBrk", ""), this.skillBreak);
+        LgGame.Split(st.Get("skRune", ""), this.skillRune);
+        for (int k = 0; k < LgData.SkillCount; k = k + 1) {
+            this.skillMode[k] = Math.Max(0, Math.Min(2, this.skillMode[k]));
+            this.skillBreak[k] = Math.Max(0, Math.Min(3, this.skillBreak[k]));
+            if (this.skillLv[k] > (this.skillBreak[k] + 1) * 10) { this.skillBreak[k] = Math.Min(3, (this.skillLv[k] - 1) / 10); }
+            if (this.skillMode[k] == 2) { this.skillOn[k] = false; }
+        }
+        this.innerLv = Math.Max(0, Math.Min(100, st.GetInt("inner", 0)));
+        LgGame.Split(st.Get("runes", ""), this.runes);
+        this.dragonForm = Math.Max(0, Math.Min(9, st.GetInt("dForm", 0)));
+        LgGame.Split(st.Get("dAttr", ""), this.dragonAttr);
+        this.spiritStoneS = Math.Max(0, st.GetInt("spS", 0));
+        this.spiritStoneM = Math.Max(0, st.GetInt("spM", 0));
+        this.spiritStoneL = Math.Max(0, st.GetInt("spL", 0));
+        this.rebirthProof = Math.Max(0, st.GetInt("rbPrf", 0));
+        this.tribProof = Math.Max(0, st.GetInt("trPrf", 0));
+        this.tmapScroll = Math.Max(0, st.GetInt("tmap", 0));
+        this.tmapDone = Math.Max(0, st.GetInt("tmapD", 0));
+        this.wbCore = Math.Max(0, Math.Min(50, st.GetInt("wbCor", 0)));
+        this.corFails = Math.Max(0, st.GetInt("corFl", 0));
+        this.corResets = Math.Max(0, st.GetInt("corRs", 0));
+        this.legendOre = Math.Max(0, st.GetInt("lOre", 0));
+        this.legendCultLv = Math.Max(0, st.GetInt("lCult", 0));
+        LgGame.Split(st.Get("wxLv", ""), this.wuxingLv);
+        this.wuxingDust = LgGame.P(st.Get("wxDust", "0"));
+        this.wuxingPoolSec = LgGame.P(st.Get("wxPool", "0"));
+        this.noblePts = LgGame.P(st.Get("noble", "0"));
+        LgGame.Split(st.Get("atlasLv", ""), this.atlasLv);
+        this.atlasPts = LgGame.P(st.Get("atlasPts", "0"));
+        this.rankTitleLv = Math.Max(0, Math.Min(LgData.RankTitle.Length - 1, st.GetInt("rTitle", 0)));
+        LgGame.Split(st.Get("gemInv", ""), this.gemInv);
+        LgGame.Split(st.Get("gemMP", ""), this.gemMutPool);
+        this.gemDust = Math.Max(0, st.GetInt("gemDust", 0));
+        this.recycleMode = Math.Max(0, Math.Min(4, st.GetInt("recMode", 0)));
+        string gst = st.Get("gemST", "");
+        if (gst != "") {
+            LgGame.Split(gst, this.gemSocketType); LgGame.Split(st.Get("gemSL", ""), this.gemSocketLv);
+            LgGame.Split(st.Get("gemSM", ""), this.gemSocketMut); LgGame.ReadBits(st.Get("gemSO", ""), this.gemSocketOpen);
+        } else {
+            int[] leg = new int[4];
+            LgGame.Split(st.Get("gemLv", ""), leg);
+            for (int t = 0; t < 4; t = t + 1) {
+                if (leg[t] > 0) {
+                    int idx = t * LgData.GemSockets;
+                    this.gemSocketOpen[idx] = true; this.gemSocketType[idx] = t; this.gemSocketLv[idx] = Math.Min(10, leg[t]);
+                }
+            }
+        }
+        for (int p = 0; p < LgData.GemParts; p = p + 1) { this.gemSocketOpen[p * LgData.GemSockets] = true; }
+        this.books.Clear();
+        string bks = st.Get("books", "");
+        if (bks != "") {
+            List<string> bp = bks.Split(',');
+            for (int i = 0; i < bp.Count; i = i + 1) { LgBook bk = LgBook.Parse(bp[i]); if (bk != null) { this.books.Add(bk); } }
+        }
+        LgGame.ReadBits(st.Get("codex", ""), this.codex);
+        LgGame.Split(st.Get("cdxRar", ""), this.codexRar);
+        LgGame.Split(st.Get("cdxCoef", ""), this.codexCoef);
+        LgGame.Split(st.Get("monKills", ""), this.monKills);
+        LgGame.ReadBits(st.Get("ach", ""), this.achDone); LgGame.ReadBits(st.Get("titles", ""), this.titleOwn); this.title = st.GetInt("title", -1);
+        List<string> c = st.Get("cnt", "").Split(',');
+        for (int i = 0; i < c.Count && i < this.cnt.Length; i = i + 1) { this.cnt[i] = LgGame.P(c[i]); }
+        this.map = Math.Max(0, Math.Min(9, st.GetInt("map", 0))); this.hunting = st.GetInt("hunting", 1) == 1;
+        this.playTime = LgGame.P(st.Get("play", "0")); this.kills = LgGame.P(st.Get("kills", "0")); LgGame.Split(st.Get("dropRar", ""), this.dropRar);
+        this.autoRecycle = st.GetInt("autoRecycle", 1); this.quest = st.GetInt("quest", 0);
+        this.bossTries = st.GetInt("bossTries", 5); LgGame.ReadBits(st.Get("mbFirst", ""), this.mbFirst);
+        List<string> lc = st.Get("lairCd", "").Split(',');
+        for (int i = 0; i < lc.Count && i < 8; i = i + 1) { this.lairCd[i] = LgGame.P(lc[i]); }
+        LgGame.ReadBits(st.Get("lairFirst", ""), this.lairFirst);
+        this.wbNext = LgGame.P(st.Get("wbNext", "0")); this.wbSpawn = st.GetInt("wbSpawn", 0); this.wbDone = st.GetInt("wbDone", 0);
+        this.floor = st.GetInt("floor", 0); this.corSwept = st.GetInt("corSwept", 0) == 1; this.seat = st.GetInt("seat", 0); this.towerTries = st.GetInt("towerTries", 0);
+        this.arenaRank = st.GetInt("arenaRank", 999); this.arenaTickets = st.GetInt("arenaTickets", 5); this.arenaWins = st.GetInt("arenaWins", 0);
+        this.escQ = st.GetInt("escQ", 0); this.escEnd = LgGame.P(st.Get("escEnd", "0")); this.escRuns = st.GetInt("escRuns", 0); this.escRobs = st.GetInt("escRobs", 0);
+        this.escRobbed = st.GetInt("escRobbed", 0) == 1; this.escChecked = st.GetInt("escChecked", 0) == 1; this.escReward = LgGame.P(st.Get("escReward", "0"));
+        this.guild = st.GetInt("guild", -1); this.ownGuildName = st.Get("ownGuild", ""); LgGame.Split(st.Get("gskill", ""), this.gskill); this.donated = st.GetInt("donated", 0) == 1;
+        this.cityOwner = st.GetInt("city", 2); this.siegeDone = st.GetInt("siegeDone", 0) == 1; this.taxClaimed = st.GetInt("taxClaimed", 0) == 1;
+        this.signDays = st.GetInt("signDays", 0); this.signed = st.GetInt("signed", 0) == 1;
+        List<string> dl = st.Get("daily", "").Split(',');
+        for (int i = 0; i < dl.Count && i < 5; i = i + 1) { this.daily[i] = LgGame.P(dl[i]); }
+        LgGame.ReadBits(st.Get("dailyClaim", ""), this.dailyClaim); LgGame.ReadBits(st.Get("chest", ""), this.chestClaim);
+        this.treasureCount = LgGame.P(st.Get("treasure", "0")); LgGame.Split(st.Get("shopBuy", ""), this.shopBuy);
+        this.secretFloor = Math.Max(0, st.GetInt("secFl", 0)); this.secretSwept = st.GetInt("secSw", 0) == 1;
+        LgGame.Split(st.Get("bankOwn", ""), this.bankOwner); this.bankAccrued = LgGame.P(st.Get("bankAcc", "0"));
+        this.altarPersonal = LgGame.P(st.Get("altPer", "0")); this.altarServer = LgGame.P(st.Get("altSrv", "0"));
+        this.altarBuffEnd = LgGame.P(st.Get("altEnd", "0")); this.altarResetClaimed = st.GetInt("altRst", 0) == 1; this.altarYestClaimed = st.GetInt("altYst", 0) == 1;
+        this.worshipDone = st.GetInt("worsh", 0) == 1; this.marketSoldToday = st.GetInt("mktSold", 0);
+        this.masterNpc = st.GetInt("mNpc", -1); this.masterAct = st.GetInt("mAct", 0); this.masterClaimed = st.GetInt("mClm", 0) == 1; this.graduated = st.GetInt("grad", 0) == 1;
+        LgGame.Split(st.Get("appNpc", ""), this.apprenticeNpcs); this.apprenticeClaimed = st.GetInt("appClm", 0) == 1;
+        this.guildBuffEnd = LgGame.P(st.Get("gBuff", "0"));
+        string hgStr = st.Get("hallG", "");
+        if (hgStr != "") {
+            List<string> hp = hgStr.Split(',');
+            for (int i = 0; i < 10 && i < hp.Count; i = i + 1) { this.hallGear[i] = hp[i] == "-" || hp[i] == "" ? null : LgItem.Parse(hp[i]); }
+        }
+        LgGame.ReadBits(st.Get("hallImp", ""), this.hallImprinted);
+        this.day = (long)LgGame.P(st.Get("day", "0"));
+        this.mails.Clear();
+        string ms = st.Get("mail", "");
+        if (ms != "") {
+            List<string> mm = ms.Split('^');
+            for (int i = 0; i < mm.Count; i = i + 1) {
+                List<string> f = mm[i].Split('~');
+                if (f.Count < 9) { continue; }
+                if (f[0].Length != 1 || "0123456789".IndexOf(f[0]) < 0) { continue; }
+                LgMail m = new LgMail();
+                m.kind = Convert.ToInt32(f[0]); m.a0 = f[1]; m.a1 = f[2]; m.gold = LgGame.P(f[3]); m.ingot = LgGame.P(f[4]); m.stones = LgGame.P(f[5]); m.keys = LgGame.P(f[6]); m.honor = LgGame.P(f[7]); m.claimed = f[8] == "1";
+                this.mails.Add(m);
+            }
+        }
+        this.dirty = true; this.Refresh(); this.hp = this.me.maxHp;
+        this.SyncMemGuard();
+        this.mobs.Clear();
+        double saved = LgGame.P(st.Get("savedAt", "0"));
+        double prevMax = LgGame.P(st.Get("maxClock", "0"));
+        if (prevMax < saved) { prevMax = saved; }
+        double now = (double)(DateTime.GetCurrentUnixMilliseconds() / 1000L);
+        long kSec = st.ProbeKernelTime();
+        if (kSec > 1700000000L && Math.Abs(now - (double)kSec) > 120.0) { now = (double)kSec; }
+        this.clockRollback = false;
+        if (prevMax > 0 && now < prevMax - 300) {
+            // 系统时间被回拨：保持单调时钟，拒绝离线收益
+            this.clockRollback = true;
+            this.clock = prevMax;
+            this.maxClock = prevMax;
+            return 0;
+        }
+        this.clock = Math.Max(now, prevMax);
+        this.maxClock = this.clock;
+        if (saved <= 0 || now < saved) { return 0; }
+        return now - saved;
+    }
+
+    public static string D(double v) {
+        if (v < 0) { return "0"; }
+        if (v < 9000000000000000.0) { return Convert.ToString((long)Math.Floor(v)); }
+        return "9000000000000000";
+    }
+    public static double P(string s) { if (s == null || s == "" || s == "-") { return 0; } double v = (double)Convert.ToInt64(s); return v < 0 ? 0 : v; }
+    static string Join(int[] a) { string s = ""; for (int i = 0; i < a.Length; i = i + 1) { if (i > 0) { s = s + ","; } s = s + Convert.ToString(a[i]); } return s; }
+    static void Split(string s, int[] into) {
+        if (s == null || s == "") { return; }
+        List<string> p = s.Split(',');
+        for (int i = 0; i < p.Count && i < into.Length; i = i + 1) { if (p[i] != "") { into[i] = Convert.ToInt32(p[i]); } }
+    }
+    static string Bits(bool[] b) { string s = ""; for (int i = 0; i < b.Length; i = i + 1) { s = s + (b[i] ? "1" : "0"); } return s; }
+    static void ReadBits(string s, bool[] b) { for (int i = 0; i < s.Length && i < b.Length; i = i + 1) { b[i] = s.Substring(i, 1) == "1"; } }
+    static string Items(List<LgItem> l) { string s = ""; for (int i = 0; i < l.Count; i = i + 1) { if (i > 0) { s = s + ","; } s = s + l[i].Code(); } return s; }
+    static void ReadItems(string s, List<LgItem> l) {
+        l.Clear();
+        if (s == null || s == "") { return; }
+        List<string> p = s.Split(',');
+        for (int i = 0; i < p.Count; i = i + 1) { LgItem it = LgItem.Parse(p[i]); if (it != null) { l.Add(it); } }
+    }
+}

@@ -1,0 +1,148 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Collections.Generic;
+using Kit;
+
+// 加密与防篡改工具：ZLG3 使用 64-bit 随机盐 + 本机 128-bit HwKey + SplitMix64 流加密 + 双通道 64-bit MAC 校验。
+public class LgVault {
+    const long K0 = 0x5A414E4C45474E44L;
+    const long K1 = 0x4F9B2D7A13C6E815L;
+    const long M1 = -4658895280553007687L;
+    const long M2 = -7723592293110705685L;
+    const long G64 = -7046029254386353131L;
+    const string HexDigits = "0123456789ABCDEF";
+
+    public static long Mix64(long z) {
+        unchecked {
+            z = (z ^ ((z >> 30) & 0x3FFFFFFFFL)) * M1;
+            z = (z ^ ((z >> 27) & 0x1FFFFFFFFFL)) * M2;
+            return z ^ ((z >> 31) & 0x1FFFFFFFFL);
+        }
+    }
+
+    public static string LongToHex(long v) {
+        byte[] outb = new byte[16];
+        for (int i = 15; i >= 0; i = i - 1) {
+            int nib = (int)(v & 15L);
+            outb[i] = (byte)HexDigits[nib];
+            v = (v >> 4) & 0x0FFFFFFFFFFFFFFFL;
+        }
+        return Encoding.UTF8.GetString(outb);
+    }
+
+    static bool TryHexToLong(string s, int off, long[] res) {
+        if (s == null || off < 0 || off + 16 > s.Length) { return false; }
+        long v = 0;
+        for (int i = 0; i < 16; i = i + 1) {
+            int d = HexVal((int)s[off + i]);
+            if (d < 0) { return false; }
+            unchecked { v = (v << 4) | (long)d; }
+        }
+        res[0] = v;
+        return true;
+    }
+
+    static int HexVal(int ch) {
+        if (ch >= 48 && ch <= 57) { return ch - 48; }
+        if (ch >= 65 && ch <= 70) { return ch - 55; }
+        if (ch >= 97 && ch <= 102) { return ch - 87; }
+        return -1;
+    }
+
+    static long MacCore(long salt, byte[] plain, byte[] cipher, long k0, long k1) {
+        unchecked {
+            long h1 = Mix64(salt ^ k0 ^ (long)plain.Length * G64);
+            long h2 = Mix64(salt ^ k1 ^ ((long)plain.Length << 17));
+            for (int i = 0; i < plain.Length; i = i + 1) {
+                long pb = (long)(plain[i] & 255);
+                long cb = (long)(cipher[i] & 255);
+                h1 = (h1 ^ pb ^ ((long)(i + 1) * 0x100000001B3L)) * 0x100000001B3L;
+                h2 = (h2 ^ cb ^ (pb << 8)) * G64 + 0x517CC1B727220A95L;
+                if ((i & 7) == 7) {
+                    h1 = Mix64(h1 ^ h2);
+                    h2 = Mix64(h2 + (long)i);
+                }
+            }
+            return Mix64(h1 ^ (h2 * M2) ^ k0 ^ k1);
+        }
+    }
+
+    static string EncodeCore(string plain, long salt, long k0, long k1) {
+        byte[] p = Encoding.UTF8.GetBytes(plain);
+        byte[] c = new byte[p.Length];
+        unchecked {
+            long st = Mix64(salt ^ k0);
+            for (int i = 0; i < p.Length; i = i + 1) {
+                st = st + G64;
+                long ks = Mix64(st ^ k1 ^ (long)i);
+                int b0 = (int)(ks & 255L);
+                int b1 = (int)((ks >> 8) & 255L);
+                int pv = (int)(p[i] & 255);
+                int cv = ((pv ^ b0) + b1) & 255;
+                c[i] = (byte)cv;
+            }
+        }
+        long mac = MacCore(salt, p, c, k0, k1);
+        byte[] hex = new byte[c.Length * 2];
+        for (int i = 0; i < c.Length; i = i + 1) {
+            int b = (int)(c[i] & 255);
+            hex[i * 2] = (byte)HexDigits[(b >> 4) & 15];
+            hex[i * 2 + 1] = (byte)HexDigits[b & 15];
+        }
+        return LongToHex(salt) + Encoding.UTF8.GetString(hex) + LongToHex(mac);
+    }
+
+    static string DecodeCore(string blob, long k0, long k1) {
+        if (blob == null || blob.Length < 32 || (blob.Length % 2) != 0) { return null; }
+        long[] saltBox = new long[1];
+        long[] macBox = new long[1];
+        if (!TryHexToLong(blob, 0, saltBox)) { return null; }
+        if (!TryHexToLong(blob, blob.Length - 16, macBox)) { return null; }
+        long salt = saltBox[0];
+        long gotMac = macBox[0];
+        int clen = (blob.Length - 32) / 2;
+        byte[] c = new byte[clen];
+        for (int i = 0; i < clen; i = i + 1) {
+            int hi = HexVal((int)blob[16 + i * 2]);
+            int lo = HexVal((int)blob[16 + i * 2 + 1]);
+            if (hi < 0 || lo < 0) { return null; }
+            c[i] = (byte)((hi << 4) | lo);
+        }
+        byte[] p = new byte[clen];
+        unchecked {
+            long st = Mix64(salt ^ k0);
+            for (int i = 0; i < clen; i = i + 1) {
+                st = st + G64;
+                long ks = Mix64(st ^ k1 ^ (long)i);
+                int b0 = (int)(ks & 255L);
+                int b1 = (int)((ks >> 8) & 255L);
+                int cv = (int)(c[i] & 255);
+                int pv = ((cv - b1) & 255) ^ b0;
+                p[i] = (byte)pv;
+            }
+        }
+        long expMac = MacCore(salt, p, c, k0, k1);
+        if (expMac != gotMac) { return null; }
+        return Encoding.UTF8.GetString(p);
+    }
+
+    // ZLG2 兼容编解码（仅用于自动迁移旧档）
+    public static string Encode(string plain, long salt) { return EncodeCore(plain, salt, K0, K1); }
+    public static string Decode(string blob) { return DecodeCore(blob, K0, K1); }
+
+    // ZLG3 硬件绑定编解码
+    public static string EncodeHw(string plain, long salt) {
+        unchecked { return EncodeCore(plain, salt, K0 ^ LgHwId.K0(), K1 ^ LgHwId.K1()); }
+    }
+    public static string DecodeHw(string blob) {
+        unchecked { return DecodeCore(blob, K0 ^ LgHwId.K0(), K1 ^ LgHwId.K1()); }
+    }
+    public static string DigestHw(string payload) {
+        byte[] p = Encoding.UTF8.GetBytes(payload ?? "");
+        unchecked {
+            long m = MacCore(LgHwId.K0() ^ 0x243F6A8885A308D3L, p, p, K0 ^ LgHwId.K0(), K1 ^ LgHwId.K1());
+            return LongToHex(m);
+        }
+    }
+}

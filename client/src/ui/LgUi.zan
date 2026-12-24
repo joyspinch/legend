@@ -1,0 +1,146 @@
+using System;
+using System.Collections.Generic;
+using Kit;
+
+// 暗金面板风格的即时模式控件。
+public class LgUi {
+    public const int Gold = 0xFFF0C060;
+    public const int Gold2 = 0xFFB08A3A;
+    public const int Paper = 0xFFEDE2CC;
+    public const int Dim = 0xFF9A8E80;
+    public const int Dark = 0xFF120D0A;
+    public const int Red = 0xFFFF6A5A;
+    public const int Green = 0xFF7FE08A;
+    public const int Blue = 0xFF7AC8FF;
+    public const int Purple = 0xFFC07AFF;
+    public static double time;
+    public static double press;
+
+    public static void Frame(double x, double y, double w, double h) {
+        G.Shadow(x, y + 4, w, h, 6, 14, 0xC8000000);
+        if (!LgArt.Img("assets/ui/panel_tex.png", x + 2, y + 2, w - 4, h - 4)) {
+            G.RGrad(x, y, w, h, 6, 0xF8221914, 0xF8100B09);
+        }
+        // 内部柔和压暗与顶部微暖受光，确保正文高对比度
+        G.VGrad(x + 2, y + 2, w - 4, Math.Min(70, h * 0.28), 0x383E2816, 0x00100B09);
+        G.RRect(x + 2, y + 2, w - 4, h - 4, 5, 0x700B0706);
+        // 三层暗金锻铁边框
+        G.RStroke(x, y, w, h, 6, 0xFF8A6534, 1.8);
+        G.RStroke(x + 2.5, y + 2.5, w - 5, h - 5, 4.5, 0xFF281B12, 1.5);
+        G.RStroke(x + 4.5, y + 4.5, w - 9, h - 9, 3.5, 0x48F0C468, 1.0);
+        G.Rect(x + 18, y + 1, Math.Max(0, w - 36), 1.2, 0x68FFE6A8);
+        // 四角雕花暗金包角（大面板自动挂角饰）
+        if (w >= 180 && h >= 120) {
+            double cs = w >= 360 ? 28 : 22;
+            LgArt.Img("assets/ui/corner_tl.png", x - 1, y - 1, cs, cs);
+            LgArt.Img("assets/ui/corner_tr.png", x + w - cs + 1, y - 1, cs, cs);
+            LgArt.Img("assets/ui/corner_bl.png", x - 1, y + h - cs + 1, cs, cs);
+            LgArt.Img("assets/ui/corner_br.png", x + w - cs + 1, y + h - cs + 1, cs, cs);
+        }
+    }
+    public static void Inset(double x, double y, double w, double h) {
+        G.RGrad(x, y, w, h, 4, 0xDC0C0806, 0xDC140E0A);
+        G.VGrad(x + 1, y + 1, w - 2, Math.Min(18, h * 0.25), 0x55000000, 0x00000000);
+        G.RStroke(x, y, w, h, 4, 0x906B4E2E, 1.1);
+        G.RStroke(x + 1.5, y + 1.5, w - 3, h - 3, 3, 0x22F0C060, 0.8);
+    }
+    public static void Title(double x, double y, string s) {
+        G.TextL(x + 1, y + 1, s, 0xA0000000, 16, true);
+        G.TextL(x, y, s, Gold, 16, true);
+        G.Rect(x, y + 12, G.Measure(s, 16), 1.5, 0x90F0C060);
+    }
+    public static void Header(double x, double y, double w, string s) {
+        G.Shadow(x, y + 2, w, 30, 4, 6, 0x88000000);
+        // 绯红暗金标题牌（纯矢量多层锻造质感，宽幅不拉伸变形）
+        G.RGrad(x, y, w, 30, 4, 0xFF5A1D12, 0xFF240B08);
+        G.VGrad(x + 2, y + 2, w - 4, 13, 0x26FFE2A0, 0x00000000);
+        G.RStroke(x, y, w, 30, 4, 0xFFA67C3A, 1.5);
+        G.RStroke(x + 2.5, y + 2.5, w - 5, 25, 3, 0x48FFE090, 0.9);
+        G.Rect(x + 16, y + 1, Math.Max(0, w - 32), 1.1, 0x70FFF0C0);
+        // 左右暗金菱形钉饰
+        G.Diamond(x + 13, y + 15, 4.2, 0xFFD8A84E);
+        G.Diamond(x + w - 13, y + 15, 4.2, 0xFFD8A84E);
+        double fs = Tr.Fit(s, (w - 44) * 0.92, 16, 8);
+        G.TextC(x + w / 2 + 1, y + 16, s, 0xC8000000, fs, true);
+        G.TextC(x + w / 2, y + 15, s, 0xFFFFE496, fs, true);
+    }
+    // 暗金按钮
+    public static bool Btn(double x, double y, double w, double h, string label, bool enabled) { return LgUi.BtnC(x, y, w, h, label, enabled, 0); }
+    // style：0 古铜 1 绯红暗金（主操作） 2 翠绿（确认） 3 沧蓝
+    public static bool BtnC(double x, double y, double w, double h, string label, bool enabled, int style) {
+        bool hov = enabled && Ui.Hit(x, y, w, h);
+        double py = hov && Ui.clicked ? y + 1 : y;
+        if (enabled && (style == 0 || style == 1)) {
+            string tex = style == 1 ? "assets/ui/btn_red.png" : "assets/ui/btn_bronze.png";
+            G.Shadow(x, py + 2, w, h, 4, 6, 0x80000000);
+            if (!LgArt.Img(tex, x, py, w, h)) {
+                G.RGrad(x, py, w, h, 4, style == 1 ? 0xFF962E1C : 0xFF624222, style == 1 ? 0xFF4C120A : 0xFF2A1A0C);
+            }
+            if (hov) {
+                G.RRect(x + 2, py + 2, w - 4, h - 4, 3, 0x26FFE8B0);
+                G.RStroke(x, py, w, h, 4, 0xFFFFDF8A, 1.4);
+            }
+        } else {
+            int[] top = new int[] { 0xFF624222, 0xFF962E1C, 0xFF2B6830, 0xFF2B487A };
+            int[] bot = new int[] { 0xFF2A1A0C, 0xFF4C120A, 0xFF113214, 0xFF12203E };
+            int t0 = enabled ? top[style] : 0xFF322C28; int b0 = enabled ? bot[style] : 0xFF181412;
+            if (hov) { t0 = G.Lerp(t0, 0xFFFFFFFF, 0.14); }
+            G.Shadow(x, py + 2, w, h, 4, 5, 0x70000000);
+            G.RGrad(x, py, w, h, 4, t0, b0);
+            G.RStroke(x, py, w, h, 4, enabled ? (hov ? 0xFFFFD882 : 0xFFA27B38) : 0xFF463E38, hov ? 1.5 : 1.1);
+            G.Rect(x + 4, py + 1.5, Math.Max(0, w - 8), 1, enabled ? 0x44FFFFFF : 0x16FFFFFF);
+        }
+        double fs = h >= 30 ? 15 : (h >= 24 ? 13 : 12);
+        fs = Tr.Fit(label, (w - 14) * 0.92, fs, 8);
+        if (enabled) { G.TextC(x + w / 2 + 1, py + h / 2 + 1, label, 0xB8000000, fs, true); }
+        G.TextC(x + w / 2, py + h / 2, label, enabled ? (hov ? 0xFFFFF8DF : 0xFFF7E4B4) : 0xFF7A7068, fs, true);
+        if (hov && Ui.clicked) { Ui.clicked = false; Sfx.Button(); return true; }
+        return false;
+    }
+    // 页签
+    public static bool Tab(double x, double y, double w, double h, string label, bool on) {
+        bool hov = Ui.Hit(x, y, w, h);
+        if (on) {
+            if (!LgArt.Img("assets/ui/btn_red.png", x, y, w, h)) {
+                G.RGrad(x, y, w, h, 3, 0xFF724A22, 0xFF422810);
+            }
+            G.RStroke(x, y, w, h, 3, 0xFFFFD882, 1.3);
+        } else {
+            G.RGrad(x, y, w, h, 3, hov ? 0xFF382618 : 0xFF201610, 0xFF100A07);
+            G.RStroke(x, y, w, h, 3, hov ? 0xFF9C763E : 0xFF563E24, 1);
+        }
+        double fs = Tr.Fit(label, (w - 10) * 0.92, 13, 8);
+        G.TextC(x + w / 2 + 1, y + h / 2 + 1, label, 0x90000000, fs, true);
+        G.TextC(x + w / 2, y + h / 2, label, on ? 0xFFFFF4D4 : (hov ? 0xFFE6D4B0 : Dim), fs, true);
+        if (hov && Ui.clicked) { Ui.clicked = false; Sfx.Tick(); return true; }
+        return false;
+    }
+    public static bool Check(double x, double y, string label, bool on) {
+        bool hov = Ui.Hit(x, y, 20 + G.Measure(label, 13) + 6, 18);
+        G.RRect(x, y, 16, 16, 3, 0xFF0A0706);
+        G.RStroke(x, y, 16, 16, 3, hov ? 0xFFFFD27A : 0xFF7A5A2A, 1);
+        if (on) { G.Line(x + 3, y + 8, x + 7, y + 12, Green, 2); G.Line(x + 7, y + 12, x + 13, y + 3, Green, 2); }
+        G.TextL(x + 22, y + 9, label, Paper, 13, false);
+        if (hov && Ui.clicked) { Ui.clicked = false; Sfx.Tick(); return true; }
+        return false;
+    }
+    public static void KV(double x, double y, string k, string v, int vc) {
+        G.TextL(x, y, k, Dim, 13, false);
+        G.TextL(x + G.Measure(k, 13) + 6, y, v, vc, 13, true);
+    }
+    public static void Bar(double x, double y, double w, double h, double f, int c0, int c1) { LgArt.Bar(x, y, w, h, f, c0, c1); }
+    public static void Badge(double x, double y, int n) {
+        if (n <= 0) { return; }
+        G.Circle(x, y, 8, 0xFFE0301E);
+        G.Ring(x, y, 8, 0xFFFFC8A0, 0.8);
+        G.TextC(x, y, n > 99 ? "99" : LgData.I(n), 0xFFFFFFFF, 10, true);
+    }
+    // 只读的分页器
+    public static int Pager(double cx, double y, int page, int pages) {
+        if (pages <= 1) { return page; }
+        if (LgUi.Btn(cx - 90, y, 50, 24, Tr.T("ui.prev", "上页"), page > 0)) { page = page - 1; }
+        G.TextC(cx, y + 12, LgData.I(page + 1) + " / " + LgData.I(pages), Paper, 13, true);
+        if (LgUi.Btn(cx + 40, y, 50, 24, Tr.T("ui.next", "下页"), page < pages - 1)) { page = page + 1; }
+        return page;
+    }
+}

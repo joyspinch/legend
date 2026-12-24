@@ -1,0 +1,403 @@
+using System;
+using System.Collections.Generic;
+using Kit;
+
+// 物品、战斗单位与单挑引擎（首领 / 回廊 / 竞技 / 押运 / 攻城共用）。
+public class LgItem {
+    public int slot;      // 0..11（背包里护腕统一 4、戒指统一 6）
+    public int il;        // 物品等级
+    public int rar;       // 0..5
+    public int coef;      // 系数 70..160（%）
+    public int enh;       // 强化 0..15
+    public int cls;       // 适用职业
+    public int talent;    // 天赋词条 0..6
+    public bool locked;
+    public bool isNew;
+
+    public static LgItem Make(int slot, int il, int rar, int coef, int cls) {
+        LgItem it = new LgItem();
+        it.slot = slot; it.il = il; it.rar = rar; it.coef = coef; it.cls = cls;
+        return it;
+    }
+    public double Mul() { return LgData.RarMul[this.rar] * this.coef / 100.0 * (1.0 + 0.05 * this.enh); }
+    double L() { return 0.90 + 0.34 * Math.Pow(this.il, 0.95); }
+    public double MainMin() {
+        int s = this.slot;
+        double k = s == 0 ? 0.42 : (s == 3 ? 0.16 : (s == 4 || s == 5 ? 0.1 : (s == 6 || s == 7 ? 0.14 : (s == 10 ? 0.1 : 0))));
+        return Math.Floor(this.L() * k * this.Mul());
+    }
+    public double MainMax() {
+        int s = this.slot;
+        double k = s == 0 ? 1.05 : (s == 3 ? 0.42 : (s == 4 || s == 5 ? 0.26 : (s == 6 || s == 7 ? 0.36 : (s == 10 ? 0.22 : 0))));
+        return Math.Floor(this.L() * k * this.Mul());
+    }
+    public double DefMin() {
+        int s = this.slot;
+        double k = s == 1 ? 0.18 : (s == 2 ? 0.28 : (s == 4 || s == 5 ? 0.08 : (s == 8 ? 0.12 : (s == 9 ? 0.08 : 0))));
+        return Math.Floor(this.L() * k * this.Mul());
+    }
+    public double DefMax() {
+        int s = this.slot;
+        double k = s == 1 ? 0.42 : (s == 2 ? 0.6 : (s == 4 || s == 5 ? 0.18 : (s == 8 ? 0.28 : (s == 9 ? 0.2 : 0))));
+        return Math.Floor(this.L() * k * this.Mul());
+    }
+    public double MdefMin() {
+        int s = this.slot;
+        double k = s == 1 ? 0.1 : (s == 2 ? 0.2 : (s == 9 ? 0.12 : (s == 8 ? 0.08 : 0)));
+        return Math.Floor(this.L() * k * this.Mul());
+    }
+    public double MdefMax() {
+        int s = this.slot;
+        double k = s == 1 ? 0.28 : (s == 2 ? 0.45 : (s == 9 ? 0.3 : (s == 8 ? 0.2 : 0)));
+        return Math.Floor(this.L() * k * this.Mul());
+    }
+    public double Hp() {
+        int s = this.slot;
+        double k = s == 2 ? 4.0 : (s == 8 ? 3.0 : (s == 9 ? 2.0 : (s == 10 ? 5.0 : (s == 11 ? 3.0 : (s == 1 ? 1.0 : 0)))));
+        return Math.Floor(this.L() * k * this.Mul());
+    }
+    public double Luck() { return this.slot == 3 && this.rar >= 3 ? this.rar - 2 : 0; }
+    public double Crit() { return this.slot == 11 ? 0.01 * (this.rar + 1) : (this.slot == 0 && this.rar >= 4 ? 0.03 : 0); }
+    public double Score() {
+        return (this.MainMin() + this.MainMax()) * 2.0 + (this.DefMin() + this.DefMax()) * 0.9 + (this.MdefMin() + this.MdefMax()) * 0.7 + this.Hp() * 0.12 + this.Luck() * 30 + this.Crit() * 600;
+    }
+    public string Name() { return LgData.ItemName(this.slot, this.il, this.cls); }
+    public string FullName() { return (this.enh > 0 ? "+" + LgData.I(this.enh) + " " : "") + this.Name(); }
+    public double RecycleGold() { return Math.Floor((10 + this.il * 3) * (1 + this.rar * this.rar * 0.6)); }
+    public int RecycleStone() { int[] t = new int[] { 1, 2, 4, 8, 16, 32 }; return t[this.rar]; }
+    public int RecycleGem() { return this.rar >= 3 ? this.rar * 2 : 0; }
+    public double RecycleExp() { return Math.Floor((25 + this.il * 12) * (1 + this.rar * this.rar * 0.85)); }
+    public double RecycleXiuwei() { return Math.Floor((6 + this.il * 1.4) * (1 + this.rar * 0.8)); }
+    public double RecycleHonor() { return Math.Floor((2 + this.il * 0.25) * (1 + this.rar * 0.75)); }
+    public int RecycleIron() { int[] t = new int[] { 1, 1, 2, 3, 5, 8 }; return t[this.rar]; }
+    public string Code() {
+        return LgData.I(this.slot) + ":" + LgData.I(this.il) + ":" + LgData.I(this.rar) + ":" + LgData.I(this.coef) + ":" + LgData.I(this.enh) + ":" + LgData.I(this.cls) + ":" + (this.locked ? "1" : "0") + ":" + LgData.I(this.talent);
+    }
+    public static LgItem Parse(string s) {
+        List<string> p = s.Split(':');
+        if (p.Count < 7) { return null; }
+        LgItem it = LgItem.Make(Convert.ToInt32(p[0]), Convert.ToInt32(p[1]), Convert.ToInt32(p[2]), Convert.ToInt32(p[3]), Convert.ToInt32(p[5]));
+        it.enh = Convert.ToInt32(p[4]);
+        it.locked = p[6] == "1";
+        if (p.Count >= 8) { it.talent = Math.Max(0, Math.Min(6, Convert.ToInt32(p[7]))); }
+        return it;
+    }
+    public static int BagSlot(int s) { if (s == 5) { return 4; } if (s == 7) { return 6; } return s; }
+}
+
+// 天书（负重 1 普通高系数天书 / 负重 4 六大特效天书）
+public class LgBook {
+    public int kind;      // 0..5 普通天书, 6..11 特效天书
+    public int rar;       // 1..5
+    public int coef;      // 60..260 (%)
+    public bool equipped;
+    public bool locked;
+    public static LgBook Make(int kind, int rar, int coef) {
+        LgBook b = new LgBook();
+        b.kind = kind; b.rar = rar; b.coef = coef;
+        return b;
+    }
+    public bool IsSpecial() { return this.kind >= 6; }
+    public int Weight() { return this.kind >= 6 ? 4 : 1; }
+    public string Name() { return LgData.T("book", LgData.BookName, this.kind); }
+    public string Desc() { return LgData.T("bookdesc", LgData.BookDesc, this.kind); }
+    public double MainVal() {
+        if (this.kind >= 6) { return 0; }
+        double baseV = this.kind == 5 ? 90 : (this.kind < 3 ? 10 : 8);
+        return Math.Floor(baseV * LgData.RarMul[this.rar] * (this.coef / 100.0));
+    }
+    public double Score() { return this.kind >= 6 ? (800 + this.rar * 260 + this.coef * 3) : (this.MainVal() * (this.kind == 5 ? 0.35 : 3.2)); }
+    public string Code() {
+        return LgData.I(this.kind) + ":" + LgData.I(this.rar) + ":" + LgData.I(this.coef) + ":" + (this.equipped ? "1" : "0") + ":" + (this.locked ? "1" : "0");
+    }
+    public static LgBook Parse(string s) {
+        List<string> p = s.Split(':');
+        if (p.Count < 5) { return null; }
+        LgBook b = LgBook.Make(Convert.ToInt32(p[0]), Convert.ToInt32(p[1]), Convert.ToInt32(p[2]));
+        b.equipped = p[3] == "1"; b.locked = p[4] == "1";
+        return b;
+    }
+}
+
+// 战斗单位快照
+public class LgFighter {
+    public string name;
+    public int cls;
+    public int lv;
+    public bool isPlayer;
+    public double hp; public double maxHp;
+    public double mnMin; public double mnMax;
+    public double defMin; public double defMax;
+    public double mdefMin; public double mdefMax;
+    public double luck; public double crit; public double dr;
+    public double critDmg = 1.6;
+    public double pen;        // 破甲穿透（0..0.55）
+    public double leech;      // 全伤害吸血（0..0.35）
+    public double thorns;     // 荆棘反伤（0..0.35）
+    public double paraChance; // 麻痹几率（0..0.30）
+    public bool stealthBook;
+    public bool reviveBook;
+    public bool antiPara;
+    public bool antiStealth;
+    public double speed = 1.0;
+    public double extra;      // 普攻额外倍率（技能）
+    public double burst;      // 爆发技能倍率
+    public double burstCd;
+    public int burstSid = -1; // 爆发技能 ID（0..17，用于战报与特效）
+    public double burst2;     // 第二爆发技能倍率（高阶技能）
+    public double burst2Cd;
+    public int burst2Sid = -1;
+    public double burst2Leech;// 吸血比例（如太极真言）
+    public double dot;        // 每秒额外伤害（灵狐/中毒）
+    public double heal;       // 每 8 秒回复
+    public int shape;         // 绘图形态
+    public bool magic;        // 造成魔法伤害（打魔防）
+    public double Avg() { return (this.mnMin + this.mnMax) / 2; }
+    public double Power() {
+        double bp = (this.burst > 0 && this.burstCd > 0 ? this.Avg() * this.burst / this.burstCd * 1.4 : 0) + (this.burst2 > 0 && this.burst2Cd > 0 ? this.Avg() * this.burst2 / this.burst2Cd * 1.4 : 0);
+        return Math.Floor((this.Avg() * (1 + this.extra) / this.speed * 4 + bp + this.dot * 2.1 + (this.defMax + this.mdefMax) * 1.6 + this.maxHp * 0.25) * (1 + this.crit) / Math.Max(0.65, 1 - this.dr * 0.45));
+    }
+    // 以等级与强度系数生成怪物 / NPC
+    public static LgFighter Monster(string name, int ml, double mul, int shape) {
+        LgFighter f = new LgFighter();
+        f.name = name; f.lv = ml; f.shape = shape;
+        double m = mul;
+        double early = ml <= 6 ? 0.42 : 1.0;
+        f.maxHp = Math.Floor((28 + 2.2 * Math.Pow(ml, 1.58)) * m); f.hp = f.maxHp;
+        f.mnMin = Math.Floor((1.5 + ml * 0.85) * Math.Sqrt(m) * early); f.mnMax = Math.Floor((3.5 + ml * 1.55) * Math.Sqrt(m) * early);
+        f.defMin = Math.Floor(ml * 0.28 * Math.Sqrt(m)); f.defMax = Math.Floor(ml * 0.55 * Math.Sqrt(m));
+        f.mdefMin = Math.Floor(ml * 0.22 * Math.Sqrt(m)); f.mdefMax = Math.Floor(ml * 0.45 * Math.Sqrt(m));
+        f.speed = 1.25;
+        f.cls = -1;
+        return f;
+    }
+    public LgFighter Clone() {
+        LgFighter f = new LgFighter();
+        f.name = this.name; f.cls = this.cls; f.lv = this.lv; f.isPlayer = this.isPlayer;
+        f.hp = this.maxHp; f.maxHp = this.maxHp;
+        f.mnMin = this.mnMin; f.mnMax = this.mnMax; f.defMin = this.defMin; f.defMax = this.defMax;
+        f.mdefMin = this.mdefMin; f.mdefMax = this.mdefMax; f.luck = this.luck; f.crit = this.crit; f.dr = this.dr;
+        f.critDmg = this.critDmg; f.pen = this.pen; f.leech = this.leech; f.thorns = this.thorns;
+        f.paraChance = this.paraChance; f.stealthBook = this.stealthBook; f.reviveBook = this.reviveBook;
+        f.antiPara = this.antiPara; f.antiStealth = this.antiStealth;
+        f.speed = this.speed; f.extra = this.extra; f.burst = this.burst; f.burstCd = this.burstCd; f.burstSid = this.burstSid;
+        f.burst2 = this.burst2; f.burst2Cd = this.burst2Cd; f.burst2Sid = this.burst2Sid; f.burst2Leech = this.burst2Leech;
+        f.dot = this.dot; f.heal = this.heal;
+        f.shape = this.shape; f.magic = this.magic;
+        return f;
+    }
+    // 按目标战力缩放（NPC 玩家用）
+    public void ScaleTo(double power) {
+        double p = this.Power();
+        if (p <= 0) { return; }
+        double k = power / p;
+        double a = Math.Sqrt(k);
+        this.mnMin = Math.Floor(this.mnMin * a); this.mnMax = Math.Floor(this.mnMax * a);
+        this.dot = this.dot * a;
+        this.defMin = Math.Floor(this.defMin * a); this.defMax = Math.Floor(this.defMax * a);
+        this.mdefMin = Math.Floor(this.mdefMin * a); this.mdefMax = Math.Floor(this.mdefMax * a);
+        this.maxHp = Math.Floor(this.maxHp * a); this.hp = this.maxHp;
+    }
+}
+
+// 单挑：每次 Step(dt) 推进，产生战报。限时结束按剩余血量百分比判定。
+public class LgDuel {
+    public LgFighter a; public LgFighter b;
+    public double t; public double limit;
+    public double ta; public double tb; public double ba; public double ba2; public double bb; public double tick; public double ha; public double hb;
+    public int result;            // 0 进行 1 a 胜 2 b 胜
+    public double dmgA;           // a 累计造成伤害
+    public List<string> log;
+    public List<int> logCol;
+    public KRng rng;
+    public double lastHitA; public double lastHitB; public bool critA;
+    public bool quiet;
+    public double ultCd = 3.0;    // 手动必杀技冷却
+    public int pots = 2;          // 每场可用回血药（太阳水）
+    public double ultVfx;         // 必杀技视觉计时
+    public double potVfx;         // 回血药视觉计时
+    public double skillVfx;       // 自动技能视觉计时
+    public int skillVfxSid = -1;  // 自动技能特效 ID（0..17）
+    public double paraA;          // a 被麻痹剩余秒
+    public double paraB;          // b 被麻痹剩余秒
+    public bool revA;             // a 已触发涅槃复活
+    public bool revB;             // b 已触发涅槃复活
+    public double stealthA;       // a 隐身计时
+    public double stealthB;       // b 隐身计时
+
+    public LgDuel(LgFighter a, LgFighter b, double limit, KRng rng) {
+        this.a = a; this.b = b; this.limit = limit; this.rng = rng;
+        this.log = new List<string>(); this.logCol = new List<int>();
+        this.ta = 0.3; this.tb = 0.6; this.ba = a.burstCd; this.ba2 = a.burst2Cd > 0 ? a.burst2Cd * 0.55 : 0; this.bb = b.burstCd;
+    }
+    void L(string s, int c) {
+        if (this.quiet) { return; }
+        this.log.Add(s); this.logCol.Add(c);
+        while (this.log.Count > 40) { this.log.RemoveAt(0); this.logCol.RemoveAt(0); }
+    }
+    void AfterHit(LgFighter atk, LgFighter def, double d, bool atkIsA) {
+        if (atk.leech > 0 && d > 0) {
+            double lh = Math.Floor(d * atk.leech);
+            if (lh > 0) { atk.hp = Math.Min(atk.maxHp, atk.hp + lh); }
+        }
+        if (def.thorns > 0 && d > 0) {
+            double rf = Math.Floor(d * def.thorns);
+            if (rf > 0) { atk.hp = Math.Max(1, atk.hp - rf); }
+        }
+        if (atk.paraChance > 0 && !def.antiPara && this.rng.Unit() < atk.paraChance) {
+            if (atkIsA) { this.paraB = Math.Max(this.paraB, 1.5); }
+            else { this.paraA = Math.Max(this.paraA, 1.5); }
+            this.L(Tr.F("duel.para", "【麻痹】{0} 触发镇魂麻痹，定身 {1} 1.5 秒！", atk.name, def.name), 0xFFFFB04A);
+        }
+    }
+    bool TryRevive(LgFighter f, bool isA) {
+        if (f.hp > 0 || !f.reviveBook) { return false; }
+        if (isA && this.revA) { return false; }
+        if (!isA && this.revB) { return false; }
+        if (isA) { this.revA = true; } else { this.revB = true; }
+        f.hp = Math.Floor(f.maxHp * 0.50);
+        this.L(Tr.F("duel.revive", "【涅槃】{0} 触发涅槃复活典，浴火重生恢复 50% 气血！", f.name), 0xFFFF6A5A);
+        return true;
+    }
+    public bool CastUlt() {
+        if (this.result != 0 || this.ultCd > 0) { return false; }
+        this.ultCd = 8.0;
+        this.ultVfx = 0.65;
+        bool[] c = new bool[1];
+        double d = LgDuel.Hit(this.a, this.b, 2.4 + this.a.extra, this.rng, c);
+        this.b.hp = this.b.hp - d; this.dmgA = this.dmgA + d; this.lastHitA = d; this.critA = true;
+        this.AfterHit(this.a, this.b, d, true);
+        this.L(Tr.F("duel.ultlog", "【必杀】{0} 释放绝技，对 {1} 造成 {2} 点巨额伤害！", this.a.name, this.b.name, LgData.N(d)), 0xFFFFD04A);
+        if (this.b.hp <= 0 && !this.TryRevive(this.b, false)) { this.b.hp = 0; this.result = 1; this.L(Tr.F("duel.down", "{0} 被击败！", this.b.name), 0xFFFFD04A); }
+        return true;
+    }
+    public bool UsePot() {
+        if (this.result != 0 || this.pots <= 0 || this.a.hp >= this.a.maxHp) { return false; }
+        this.pots = this.pots - 1;
+        this.potVfx = 0.55;
+        double h = Math.Floor(this.a.maxHp * 0.35);
+        this.a.hp = Math.Min(this.a.maxHp, this.a.hp + h);
+        this.L(Tr.F("duel.potlog", "【回血】{0} 饮下太阳水，恢复 {1} 点气血", this.a.name, LgData.N(h)), 0xFF7FE08A);
+        return true;
+    }
+    public static double Hit(LgFighter x, LgFighter y, double mul, KRng rng, bool[] crit) {
+        double span = x.mnMax - x.mnMin;
+        double r = rng.Unit();
+        if (x.luck > 0 && rng.Unit() < x.luck * 0.08) { r = 1.0; }
+        double atk = x.mnMin + span * r;
+        double dm = x.magic ? y.mdefMin + (y.mdefMax - y.mdefMin) * rng.Unit() : y.defMin + (y.defMax - y.defMin) * rng.Unit();
+        dm = dm * Math.Max(0.25, 1.0 - x.pen);
+        double d = atk * mul - dm;
+        if (d < atk * mul * 0.12) { d = atk * mul * 0.12; }
+        bool c = rng.Unit() < x.crit;
+        if (c) { d = d * (x.critDmg > 1.0 ? x.critDmg : 1.6); }
+        crit[0] = c;
+        d = d * (1 - y.dr);
+        if (d < 1) { d = 1; }
+        return Math.Floor(d);
+    }
+    public void Step(double dt) {
+        if (this.ultVfx > 0) { this.ultVfx = Math.Max(0, this.ultVfx - dt); }
+        if (this.potVfx > 0) { this.potVfx = Math.Max(0, this.potVfx - dt); }
+        if (this.skillVfx > 0) { this.skillVfx = Math.Max(0, this.skillVfx - dt); }
+        if (this.result != 0) { return; }
+        this.t = this.t + dt;
+        if (this.ultCd > 0) { this.ultCd = Math.Max(0, this.ultCd - dt); }
+        if (this.paraA > 0) { this.paraA = Math.Max(0, this.paraA - dt); }
+        if (this.paraB > 0) { this.paraB = Math.Max(0, this.paraB - dt); }
+        if (this.a.stealthBook && !this.b.antiStealth) {
+            this.stealthA = this.stealthA + dt;
+            if (this.stealthA >= 9.0) {
+                this.stealthA = 0;
+                double sh = Math.Floor(this.a.maxHp * 0.06);
+                this.a.hp = Math.Min(this.a.maxHp, this.a.hp + sh);
+                this.L(Tr.F("duel.stealth", "【幽影】{0} 遁入暗影规避攻势，恢复 {1} 气血", this.a.name, LgData.N(sh)), 0xFFB898FF);
+            }
+        }
+        if (this.b.stealthBook && !this.a.antiStealth) {
+            this.stealthB = this.stealthB + dt;
+            if (this.stealthB >= 9.0) {
+                this.stealthB = 0;
+                this.b.hp = Math.Min(this.b.maxHp, this.b.hp + Math.Floor(this.b.maxHp * 0.06));
+            }
+        }
+        bool[] c = new bool[1];
+        if (this.paraA <= 0) {
+            this.ta = this.ta - dt;
+            if (this.ta <= 0) {
+                this.ta = this.ta + this.a.speed;
+                double d = LgDuel.Hit(this.a, this.b, 1 + this.a.extra, this.rng, c);
+                this.b.hp = this.b.hp - d; this.dmgA = this.dmgA + d; this.lastHitA = d; this.critA = c[0];
+                this.AfterHit(this.a, this.b, d, true);
+                this.L(c[0] ? Tr.F("duel.crit", "{0} 攻击 {1}，暴击！造成 {2} 点伤害", this.a.name, this.b.name, LgData.N(d)) : Tr.F("duel.hit", "{0} 攻击 {1}，造成 {2} 点伤害", this.a.name, this.b.name, LgData.N(d)), c[0] ? 0xFFFFD04A : 0xFFE8E0D0);
+            }
+            if (this.a.burst > 0) {
+                this.ba = this.ba - dt;
+                if (this.ba <= 0) {
+                    this.ba = this.a.burstCd;
+                    this.skillVfx = 0.55; this.skillVfxSid = this.a.burstSid;
+                    double d = LgDuel.Hit(this.a, this.b, this.a.burst, this.rng, c);
+                    this.b.hp = this.b.hp - d; this.dmgA = this.dmgA + d; this.lastHitA = d; this.critA = true;
+                    this.AfterHit(this.a, this.b, d, true);
+                    if (this.a.burstSid >= 0) { this.L(Tr.F("duel.skillname", "{0} 施放「{1}」，重创 {2}", this.a.name, LgData.T("skill", LgData.Skill, this.a.burstSid), this.b.name + " " + LgData.N(d)), 0xFFFF9A5A); }
+                    else { this.L(Tr.F("duel.skill", "{0} 施放技能，重创 {1} {2}", this.a.name, this.b.name, LgData.N(d)), 0xFFFF9A5A); }
+                }
+            }
+            if (this.a.burst2 > 0) {
+                this.ba2 = this.ba2 - dt;
+                if (this.ba2 <= 0) {
+                    this.ba2 = this.a.burst2Cd;
+                    this.skillVfx = 0.62; this.skillVfxSid = this.a.burst2Sid;
+                    double d = LgDuel.Hit(this.a, this.b, this.a.burst2, this.rng, c);
+                    this.b.hp = this.b.hp - d; this.dmgA = this.dmgA + d; this.lastHitA = d; this.critA = true;
+                    this.AfterHit(this.a, this.b, d, true);
+                    if (this.a.burst2Leech > 0) { double lh = Math.Floor(d * this.a.burst2Leech); this.a.hp = Math.Min(this.a.maxHp, this.a.hp + lh); }
+                    if (this.a.burst2Sid >= 0) { this.L(Tr.F("duel.skillname", "{0} 施放「{1}」，重创 {2}", this.a.name, LgData.T("skill", LgData.Skill, this.a.burst2Sid), this.b.name + " " + LgData.N(d)), 0xFFFFD06A); }
+                    else { this.L(Tr.F("duel.skill", "{0} 施放技能，重创 {1} {2}", this.a.name, this.b.name, LgData.N(d)), 0xFFFFD06A); }
+                }
+            }
+        }
+        if (this.paraB <= 0 && this.b.burst > 0) {
+            this.bb = this.bb - dt;
+            if (this.bb <= 0) {
+                this.bb = this.b.burstCd;
+                double d = LgDuel.Hit(this.b, this.a, this.b.burst, this.rng, c);
+                this.a.hp = this.a.hp - d; this.lastHitB = d;
+                this.AfterHit(this.b, this.a, d, false);
+                this.L(Tr.F("duel.skill", "{0} 施放技能，重创 {1} {2}", this.b.name, this.a.name, LgData.N(d)), 0xFFFF7A6A);
+            }
+        }
+        this.tick = this.tick + dt;
+        if (this.tick >= 1.0) {
+            this.tick = this.tick - 1.0;
+            if (this.a.dot > 0) { double d = Math.Floor(this.a.dot * (1 - this.b.dr)); this.b.hp = this.b.hp - d; this.dmgA = this.dmgA + d; }
+            if (this.b.dot > 0) { this.a.hp = this.a.hp - Math.Floor(this.b.dot * (1 - this.a.dr)); }
+            this.ha = this.ha + 1; this.hb = this.hb + 1;
+            if (this.a.heal > 0 && this.ha >= 8) { this.ha = 0; this.a.hp = Math.Min(this.a.maxHp, this.a.hp + this.a.heal); this.L(Tr.F("duel.heal", "{0} 回复气血 {1}", this.a.name, LgData.N(this.a.heal)), 0xFF7FE08A); }
+            if (this.b.heal > 0 && this.hb >= 8) { this.hb = 0; this.b.hp = Math.Min(this.b.maxHp, this.b.hp + this.b.heal); }
+        }
+        if (this.b.hp <= 0 && !this.TryRevive(this.b, false)) { this.b.hp = 0; this.result = 1; this.L(Tr.F("duel.down", "{0} 被击败！", this.b.name), 0xFFFFD04A); return; }
+        if (this.paraB <= 0) {
+            this.tb = this.tb - dt;
+            if (this.tb <= 0) {
+                this.tb = this.tb + this.b.speed;
+                double d = LgDuel.Hit(this.b, this.a, 1 + this.b.extra, this.rng, c);
+                this.a.hp = this.a.hp - d; this.lastHitB = d;
+                this.AfterHit(this.b, this.a, d, false);
+                this.L(Tr.F("duel.hit", "{0} 攻击 {1}，造成 {2} 点伤害", this.b.name, this.a.name, LgData.N(d)), 0xFFFF8A7A);
+            }
+        }
+        if (this.a.hp <= 0 && !this.TryRevive(this.a, true)) { this.a.hp = 0; this.result = 2; this.L(Tr.F("duel.fall", "{0} 倒下了……", this.a.name), 0xFFFF5A4A); return; }
+        if (this.t >= this.limit) {
+            this.result = this.a.hp / this.a.maxHp > this.b.hp / this.b.maxHp ? 1 : 2;
+            this.L(Tr.F("duel.timeout", "时间到！{0} 以剩余气血优势获胜", this.result == 1 ? this.a.name : this.b.name), 0xFFFFD04A);
+        }
+    }
+    // 瞬时结算（扫荡 / 模拟用）
+    public int Resolve() {
+        this.quiet = true;
+        int guard = 0;
+        while (this.result == 0 && guard < 100000) { this.Step(0.1); guard = guard + 1; }
+        return this.result;
+    }
+}

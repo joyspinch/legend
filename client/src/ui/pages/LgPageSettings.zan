@@ -1,0 +1,201 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Kit;
+
+// 4 分类标签页设置中心 + 暗金语言下拉框 + 存档与反作弊安全状态卡
+public partial class LgApp {
+    void PageSettings() {
+        LgGame g = this.g;
+        LgUi.Header(CX + 10, CY + 8, CW - 20, LgData.T("navb", NavBot, 8));
+        string[] tabs = new string[] {
+            Tr.T("set.tab0", "常规与显示"),
+            Tr.T("set.tab1", "战斗与挂机"),
+            Tr.T("set.tab2", "画面与音频"),
+            Tr.T("set.tab3", "交互与存档")
+        };
+        double tw = (CW - 44) / 4.0;
+        for (int i = 0; i < 4; i = i + 1) {
+            if (LgUi.Tab(CX + 14 + i * (tw + 5), CY + 46, tw, 30, tabs[i], this.setTab == i)) {
+                this.setTab = i;
+                this.langDropOpen = false;
+                this.confirmReset = false;
+                Sfx.Tick();
+            }
+        }
+        double bx = CX + 14; double by = CY + 84; double bw = CW - 28; double bh = CH - 96;
+        LgUi.Inset(bx, by, bw, bh);
+        double x = bx + 20; double lw = 156; double cw = bw - lw - 40;
+        double y = by + 30;
+
+        if (this.setTab == 0) {
+            // 1. 语言下拉框（单行 30px，展开顶层 2列×8行浮层）
+            TL(x, y + 6, Tr.T("ui.language", "语言"), LgUi.Paper, 14.5, true, lw - 8);
+            this.DrawLangDropdownTrigger(x + lw, y - 8, 260);
+            TL(x + lw + 272, y + 6, Tr.T("set.langnote", "16 国语言即时切换"), LgUi.Dim, 12, false, cw - 274);
+
+            y = y + 54;
+            TL(x, y + 4, Tr.T("set.screen", "显示"), LgUi.Paper, 14.5, true, lw - 8);
+            if (LgUi.Btn(x + lw, y - 10, 220, 30, KitWin.IsFull() ? Tr.T("set.windowed", "切换为窗口（F11）") : Tr.T("set.full", "切换为全屏（F11）"), true)) { KitWin.Toggle(); }
+
+            y = y + 54;
+            TL(x, y + 2, Tr.T("set.danmaku", "公屏滚动弹幕"), LgUi.Paper, 14.5, true, lw - 8);
+            string[] dmOpts = new string[] {
+                Tr.T("set.dm.all", "全部显示"),
+                Tr.T("set.dm.rare", "仅稀有与告警"),
+                Tr.T("rec.off", "关闭")
+            };
+            int hd = CheckRow(x + lw, y - 6, cw, dmOpts, g.danmakuMode);
+            if (hd >= 0) { g.danmakuMode = hd; }
+
+            y = y + 52;
+            TL(x, y + 2, Tr.T("set.chatfilter", "右侧频道显示"), LgUi.Paper, 14.5, true, lw - 8);
+            if (LgUi.Check(x + lw, y - 6, Tr.T("set.aichat", "显示 AI 聊天"), g.showAiChat)) { g.showAiChat = !g.showAiChat; Sfx.Tick(); }
+            if (LgUi.Check(x + lw + 180, y - 6, Tr.T("set.sysbc", "显示系统播报"), g.showSysBc)) { g.showSysBc = !g.showSysBc; Sfx.Tick(); }
+
+            y = y + 52;
+            TL(x, y + 2, Tr.T("set.cmptip", "装备悬停对比"), LgUi.Paper, 14.5, true, lw - 8);
+            if (LgUi.Check(x + lw, y - 6, Tr.T("set.cmptipnote", "悬停背包装备时并排显示身上同部位装备"), g.showCompareTip)) { g.showCompareTip = !g.showCompareTip; Sfx.Tick(); }
+
+            y = y + 52;
+            TL(x, y + 2, Tr.T("set.guidehi", "新手引导高亮"), LgUi.Paper, 14.5, true, lw - 8);
+            if (LgUi.Check(x + lw, y - 6, Tr.T("set.guidehinote", "导航栏闪烁提示当前引导目标入口"), g.guideHighlight)) { g.guideHighlight = !g.guideHighlight; Sfx.Tick(); }
+
+            // 底部提示条
+            G.RRect(bx + 16, by + bh - 56, bw - 32, 40, 5, 0x9018120C);
+            G.RStroke(bx + 16, by + bh - 56, bw - 32, 40, 5, 0x606A5230, 1);
+            TL(bx + 28, by + bh - 36, Tr.T("set.tip.gen", "所有偏好设置将自动加密保存在当前存档槽中，下次登录自动恢复。"), LgUi.Dim, 12, false, bw - 56);
+        } else if (this.setTab == 1) {
+            TL(x, y + 2, Tr.T("set.autopot", "自动喝药"), LgUi.Paper, 14.5, true, lw - 8);
+            if (LgUi.Check(x + lw, y - 6, Tr.T("set.autopotnote", "挂机气血不足时自动饮用金创药与太阳水"), g.autoPot)) { g.autoPot = !g.autoPot; Sfx.Tick(); }
+
+            y = y + 50;
+            TL(x, y + 2, Tr.T("set.hppct", "金创药血线"), LgUi.Paper, 14.5, true, lw - 8);
+            int[] hpVals = new int[] { 40, 55, 70 };
+            string[] hpOpts = new string[] { "40%", "55%", "70%" };
+            int hpIdx = g.hpPotPct <= 45 ? 0 : (g.hpPotPct <= 62 ? 1 : 2);
+            int hh = CheckRow(x + lw, y - 6, cw, hpOpts, hpIdx);
+            if (hh >= 0) { g.hpPotPct = hpVals[hh]; }
+
+            y = y + 50;
+            TL(x, y + 2, Tr.T("set.sunpct", "太阳水血线"), LgUi.Paper, 14.5, true, lw - 8);
+            int[] sunVals = new int[] { 20, 28, 40 };
+            string[] sunOpts = new string[] { "20%", "28%", "40%" };
+            int sunIdx = g.sunPotPct <= 24 ? 0 : (g.sunPotPct <= 34 ? 1 : 2);
+            int hs0 = CheckRow(x + lw, y - 6, cw, sunOpts, sunIdx);
+            if (hs0 >= 0) { g.sunPotPct = sunVals[hs0]; }
+
+            y = y + 52;
+            TL(x, y + 2, Tr.T("set.retreat", "战败安全护航"), LgUi.Paper, 14.5, true, lw - 8);
+            if (LgUi.Check(x + lw, y - 6, Tr.T("set.retreatnote", "挂机被怪物击败后自动退守上一级安全地图"), g.autoRetreat)) { g.autoRetreat = !g.autoRetreat; Sfx.Tick(); }
+
+            y = y + 54;
+            TL(x, y + 2, Tr.T("set.recycle", "自动回收"), LgUi.Paper, 14.5, true, lw - 8);
+            string[] opt = new string[] { Tr.T("rec.off", "关闭"), LgData.T("rar", LgData.Rar, 0), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 1)), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 2)), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 3)) };
+            int hs = CheckRow(x + lw, y - 6, cw, opt, g.autoRecycle + 1);
+            if (hs >= 0) { g.autoRecycle = hs - 1; }
+
+            y = y + 52;
+            TL(x, y + 2, Tr.T("set.keepcoef", "极品系数保护"), LgUi.Paper, 14.5, true, lw - 8);
+            int[] coefVals = new int[] { 0, 120, 130, 140 };
+            string[] coefOpts = new string[] { Tr.T("rec.off", "关闭"), "≥120%", "≥130%", "≥140%" };
+            int coefIdx = g.keepCoefMin == 0 ? 0 : (g.keepCoefMin <= 120 ? 1 : (g.keepCoefMin <= 130 ? 2 : 3));
+            int hc = CheckRow(x + lw, y - 6, cw, coefOpts, coefIdx);
+            if (hc >= 0) { g.keepCoefMin = coefVals[hc]; }
+
+            y = y + 52;
+            TL(x, y + 2, Tr.T("set.autoeq", "掉落自动换装"), LgUi.Paper, 14.5, true, lw - 8);
+            if (LgUi.Check(x + lw, y - 6, Tr.T("set.autoeqnote", "拾取到评分更高的本职业装备时立即自动穿戴"), g.autoEquipOnDrop)) { g.autoEquipOnDrop = !g.autoEquipOnDrop; Sfx.Tick(); }
+        } else if (this.setTab == 2) {
+            TL(x, y + 2, Tr.T("set.vol", "总音量"), LgUi.Paper, 14.5, true, lw - 8);
+            this.masterVol = this.Slider(x + lw, y - 6, 240, this.masterVol);
+            Audio.SetVolume(Sfx.Muted() ? 0 : this.masterVol);
+            if (LgUi.Btn(x + lw + 320, y - 10, 140, 28, Sfx.Muted() ? Tr.T("set.unmute", "取消静音") : Tr.T("set.mute", "静音"), true)) { Sfx.ToggleMute(); }
+
+            y = y + 52;
+            TL(x, y + 2, Tr.T("set.sfx", "音效音量"), LgUi.Paper, 14.5, true, lw - 8);
+            Sfx.sfxGain = this.Slider(x + lw, y - 6, 240, Sfx.sfxGain);
+
+            y = y + 54;
+            TL(x, y + 2, Tr.T("set.quiet", "挂机战斗静音"), LgUi.Paper, 14.5, true, lw - 8);
+            if (LgUi.Check(x + lw, y - 6, Tr.T("set.quietnote", "静音普通砍杀与金币音效，仅保留极品爆装与升级提示音"), g.quietCombat)) { g.quietCombat = !g.quietCombat; Sfx.Tick(); }
+
+            y = y + 54;
+            TL(x, y + 2, Tr.T("set.dmgtxt", "战斗伤害飘字"), LgUi.Paper, 14.5, true, lw - 8);
+            string[] dmgOpts = new string[] {
+                Tr.T("set.dmg.all", "全部显示"),
+                Tr.T("set.dmg.crit", "仅暴击与技能"),
+                Tr.T("rec.off", "关闭")
+            };
+            int hdm = CheckRow(x + lw, y - 6, cw, dmgOpts, g.dmgTextMode);
+            if (hdm >= 0) { g.dmgTextMode = hdm; }
+
+            y = y + 54;
+            TL(x, y + 2, Tr.T("set.beam", "爆装光柱过滤"), LgUi.Paper, 14.5, true, lw - 8);
+            int[] bVals = new int[] { 0, 2, 3, 4 };
+            string[] bOpts = new string[] {
+                Tr.T("bag.f.all", "全部"),
+                LgData.T("rar", LgData.Rar, 2) + "+",
+                LgData.T("rar", LgData.Rar, 3) + "+",
+                LgData.T("rar", LgData.Rar, 4) + "+"
+            };
+            int bIdx = g.beamMinRar <= 0 ? 0 : (g.beamMinRar <= 2 ? 1 : (g.beamMinRar <= 3 ? 2 : 3));
+            int hb = CheckRow(x + lw, y - 6, cw, bOpts, bIdx);
+            if (hb >= 0) { g.beamMinRar = bVals[hb]; }
+
+            y = y + 54;
+            TL(x, y + 2, Tr.T("set.shake", "屏幕震动"), LgUi.Paper, 14.5, true, lw - 8);
+            if (LgUi.Check(x + lw, y - 6, Tr.T("set.shakenote", "释放大招或打出暴击时启用微震屏反馈"), g.shakeOn)) { g.shakeOn = !g.shakeOn; Sfx.Tick(); }
+        } else {
+            TL(x, y + 2, Tr.T("set.bosskey", "老板键"), LgUi.Paper, 14.5, true, lw - 8);
+            WrapN(x + lw, y - 8, 340, Tr.T("set.bosskeynote", "按 F12 或 ~ 立即切换为表格界面并静音，再按一次恢复。"), LgUi.Dim, 12, 2);
+            if (LgUi.Btn(x + lw + 356, y - 10, 140, 28, Tr.T("set.try", "立即试试"), true)) { this.bossKey = true; Sfx.ToggleMute(); }
+
+            y = y + 54;
+            TL(x, y + 2, Tr.T("set.saveinv", "自动存档间隔"), LgUi.Paper, 14.5, true, lw - 8);
+            int[] invVals = new int[] { 10, 30, 60 };
+            string[] invOpts = new string[] { "10s", "30s", "60s" };
+            int invIdx = g.saveInterval <= 15 ? 0 : (g.saveInterval <= 45 ? 1 : 2);
+            int hi = CheckRow(x + lw, y - 6, cw, invOpts, invIdx);
+            if (hi >= 0) { g.saveInterval = invVals[hi]; }
+
+            y = y + 54;
+            TL(x, y + 2, Tr.T("set.save", "存档") + " · " + Tr.F("slot.title", "存档槽 {0}", LgData.I(this.activeSlot + 1)), LgUi.Paper, 14.5, true, lw - 8);
+            if (LgUi.BtnC(x + lw, y - 10, 126, 28, Tr.T("set.savenow", "立即存档"), true, 2)) { this.Save(); this.Toast(Tr.T("set.saved", "已存档")); }
+            if (LgUi.Btn(x + lw + 136, y - 10, 136, 28, Tr.T("set.switchslot", "切换存档槽"), true)) {
+                this.Save(); this.RefreshSlots(); this.ClearDanmaku(); this.screen = 0; Sfx.Tick(); return;
+            }
+            if (!this.confirmReset) {
+                if (LgUi.BtnC(x + lw + 282, y - 10, 150, 28, Tr.T("set.reset", "重置存档…"), true, 1)) { this.confirmReset = true; }
+            } else {
+                if (LgUi.BtnC(x + lw + 282, y - 10, 102, 28, Tr.T("set.resetok", "确认重置"), true, 1)) {
+                    this.confirmReset = false; this.store.Reset(); this.RefreshSlots(); this.ClearDanmaku(); this.screen = 0; this.g = null; return;
+                }
+                if (LgUi.Btn(x + lw + 390, y - 10, 82, 28, Tr.T("ui.cancel", "取消"), true)) { this.confirmReset = false; }
+            }
+
+            // 安全与反作弊状态卡
+            double sy = y + 48;
+            G.RRect(x, sy, bw - 40, 126, 6, 0xC014100C);
+            G.RStroke(x, sy, bw - 40, 126, 6, 0xFF4A7A4E, 1.3);
+            TL(x + 16, sy + 20, Tr.T("set.sec.title", "本机安全防护与反作弊引擎"), LgUi.Green, 14, true, bw - 180);
+            TR(x + bw - 56, sy + 20, LgHwId.Tag(), LgUi.Gold, 12.5, true, 160);
+            TL(x + 16, sy + 46, Tr.T("set.sec.l1", "● ZLG3 本机硬件绑定加密：存档与当前硬件指纹强绑定，无法跨机分享或篡改"), LgUi.Paper, 12, false, bw - 72);
+            TL(x + 16, sy + 70, Tr.T("set.sec.l2", "● 三重反 S/L 机制：5 路持久化随机流 + 高价值即时落盘 + 隐藏单调影子账本"), LgUi.Paper, 12, false, bw - 72);
+            TL(x + 16, sy + 94, Tr.T("set.sec.l3", "● 四层反加速与内存守护：帧间隔 + 墙钟 + 单调时钟 + OS 内核时间探针 + 影子校验"), LgUi.Paper, 12, false, bw - 72);
+
+            double ky = sy + 148;
+            TL(x, ky + 2, Tr.T("set.controls", "操作说明"), LgUi.Paper, 14.5, true, lw - 8);
+            WrapN(x + lw, ky - 8, cw, Tr.T("set.controlsnote", "鼠标左键点击按钮与物品；背包中右键快速穿戴，装备栏右键卸下。H 挂机 · B 背包 · F 铁匠铺 · M 静音 · Esc 返回上一层 · F11 全屏。"), LgUi.Dim, 12, 3);
+        }
+    }
+
+    double Slider(double x, double y, double w, double v) {
+        G.RRect(x, y + 6, w, 6, 3, 0xFF0A0706);
+        G.RRect(x, y + 6, w * v, 6, 3, 0xFFB08A3A);
+        G.Circle(x + w * v, y + 9, 9, 0xFFFFD27A);
+        if (Ui.clicked && Ui.Hit(x - 6, y - 4, w + 12, 26)) { Ui.clicked = false; v = Math.Max(0, Math.Min(1, (Ui.mx - x) / w)); Sfx.Tick(); }
+        G.TextL(x + w + 16, y + 9, LgData.Pct(v), LgUi.Paper, 13, false);
+        return v;
+    }
+}

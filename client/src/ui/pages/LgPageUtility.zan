@@ -1,0 +1,241 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Kit;
+
+public partial class LgApp {
+    void PageRecycle() {
+        LgGame g = this.g;
+        LgUi.Header(CX + 10, CY + 8, CW - 166, Tr.T("rec.head5", "多维回收（一物五吃）· 自由切换产出方向"));
+        int[] cnt = new int[6]; double[] v1 = new double[6]; double[] v2 = new double[6];
+        int totalCnt = 0;
+        for (int i = 0; i < g.bag.Count; i = i + 1) {
+            LgItem it = g.bag[i];
+            if (it.locked || g.IsUpgrade(it)) { continue; }
+            cnt[it.rar] = cnt[it.rar] + 1;
+            if (g.recycleMode == 1) { v1[it.rar] = v1[it.rar] + it.RecycleExp(); }
+            else if (g.recycleMode == 2) { v1[it.rar] = v1[it.rar] + it.RecycleXiuwei(); }
+            else if (g.recycleMode == 3) { v1[it.rar] = v1[it.rar] + it.RecycleHonor(); }
+            else if (g.recycleMode == 4) { v1[it.rar] = v1[it.rar] + it.RecycleIron(); v2[it.rar] = v2[it.rar] + 1 + it.rar; }
+            else { v1[it.rar] = v1[it.rar] + it.RecycleGold(); v2[it.rar] = v2[it.rar] + it.RecycleStone(); }
+            totalCnt = totalCnt + 1;
+        }
+        if (LgUi.BtnC(CX + CW - 148, CY + 8, 138, 30, Tr.T("rec.all", "一键回收全部") + (totalCnt > 0 ? " (" + LgData.I(totalCnt) + ")" : ""), totalCnt > 0, 1)) {
+            int n = g.RecycleBag(5);
+            if (n > 0) { this.Toast(Tr.F("bag.recycled", "回收 {0} 件装备", LgData.I(n))); this.fx.Burst(CX + CW - 80, CY + 24, 30, LgUi.Gold, 260, 3); Sfx.Coin(); }
+        }
+        // 5 维产出模式切换条
+        double my0 = CY + 46;
+        for (int m = 0; m < 5; m = m + 1) {
+            if (LgUi.Tab(CX + 14 + m * 146, my0, 140, 28, LgData.T("recmode", LgData.RecycleMode, m), g.recycleMode == m)) {
+                g.recycleMode = m; Sfx.Tick();
+            }
+        }
+        for (int r = 0; r < 6; r = r + 1) {
+            double y = CY + 82 + r * 54;
+            G.RRect(CX + 14, y, CW - 28, 48, 4, 0xFF120D0A);
+            LgArt.ItemIcon(r % 2 == 0 ? 0 : 2, r, g.cls, CX + 42, y + 24, 0.88, this.time);
+            G.TextL(CX + 72, y + 15, Tr.F("tr.gear", "{0}装备", LgData.T("rar", LgData.Rar, r)), LgData.RarColor[r], 14.5, true);
+            TL(CX + 72, y + 34, Tr.F("rec.count", "可回收 {0} 件（锁定与更优装备不计）", LgData.I(cnt[r])), LgUi.Dim, 11.5, false, 310);
+            string preview;
+            if (g.recycleMode == 1) { preview = Tr.F("rec.v.exp", "经验 +{0}", LgData.N(v1[r])); }
+            else if (g.recycleMode == 2) { preview = Tr.F("rec.v.xw", "修为 +{0}", LgData.N(v1[r])); }
+            else if (g.recycleMode == 3) { preview = Tr.F("rec.v.hon", "荣誉 +{0}", LgData.N(v1[r])); }
+            else if (g.recycleMode == 4) { preview = Tr.F("rec.v.iron", "黑铁 {0} · 碎片 {1}", LgData.N(v1[r]), LgData.N(v2[r])); }
+            else { preview = Tr.F("rec.value", "金币 {0} · 强化石 {1}", LgData.N(v1[r]), LgData.N(v2[r])); }
+            TL(CX + 394, y + 24, preview, LgUi.Paper, 13, true, 224);
+            if (LgUi.Btn(CX + CW - 118, y + 9, 92, 30, LgData.T("navb", NavBot, 3), cnt[r] > 0)) {
+                int i = 0;
+                while (i < g.bag.Count) { LgItem it = g.bag[i]; if (it.rar == r && !it.locked && !g.IsUpgrade(it)) { g.RecycleItem(it); g.bag.RemoveAt(i); } else { i = i + 1; } }
+                this.fx.Burst(CX + CW - 74, y + 24, 20, LgUi.Gold, 220, 3); Sfx.Coin();
+            }
+        }
+        double y2 = CY + 82 + 6 * 54 + 8;
+        LgUi.Inset(CX + 14, y2, CW - 28, CH - (y2 - CY) - 12);
+        TL(CX + 28, y2 + 20, Tr.T("rec.autohead", "自动回收（挂机拾取时按上方所选模式立即回收，更优装备永远保留）"), LgUi.Gold, 13.5, true, CW - 56);
+        string[] opt = new string[] { Tr.T("rec.off", "关闭"), LgData.T("rar", LgData.Rar, 0), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 1)), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 2)), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 3)) };
+        int hr = CheckRow(CX + 28, y2 + 48, CW - 56, opt, g.autoRecycle + 1);
+        if (hr >= 0) { g.autoRecycle = hr - 1; }
+    }
+
+    void PageShop() {
+        LgGame g = this.g;
+        LgUi.Header(CX + 10, CY + 8, CW - 20, Tr.T("shop.head2", "商店与 AI 交易行 · 每日限购与活态寄售"));
+        if (LgUi.Tab(CX + 14, CY + 44, 130, 26, Tr.T("shop.tab0", "常驻商店"), this.shopTab == 0)) { this.shopTab = 0; Sfx.Tick(); }
+        if (LgUi.Tab(CX + 150, CY + 44, 130, 26, Tr.T("shop.tab1", "AI 交易行"), this.shopTab == 1)) { this.shopTab = 1; Sfx.Tick(); }
+        if (this.shopTab == 1) { this.PageMarketBody(CY + 78); return; }
+        string[] cur = new string[] { Tr.T("cur.gold", "金币"), Tr.T("cur.ingot", "元宝"), Tr.T("cur.honor", "荣誉"), Tr.T("cur.contrib", "贡献") };
+        int[] cc = new int[] { 0xFFFFD04A, 0xFFFF8AC0, 0xFF9ACBFF, 0xFF8AE08A };
+        for (int i = 0; i < 14; i = i + 1) {
+            double x = CX + 14 + (i % 2) * 366; double y = CY + 78 + (i / 2) * 68; double w = 360; double h = 62;
+            LgUi.Inset(x, y, w, h);
+            int c = g.ShopCur[i];
+            LgArt.SlotEmpty(x + 10, y + 9, 44, 44);
+            G.RStroke(x + 10, y + 9, 44, 44, 4, G.A(cc[c], 0.75), 1.2);
+            if (i == 6) { LgArt.GemIcon(2, x + 32, y + 31, 14); }
+            else if (i == 10) { G.Glow(x + 32, y + 31, 14, 0xFFFF5A4A, 120); G.Circle(x + 32, y + 33, 10, 0xFFD83A3A); G.Rect(x + 28, y + 17, 8, 6, 0xFFD0A870); }
+            else if (i == 11) { G.Glow(x + 32, y + 31, 14, 0xFF48E898, 120); G.Circle(x + 32, y + 33, 10, 0xFF28B878); G.Rect(x + 28, y + 17, 8, 6, 0xFFFFDF7A); }
+            else if (i == 12) { G.Glow(x + 32, y + 31, 14, 0xFFFF7A2A, 130); G.Circle(x + 32, y + 33, 10, 0xFFFF6A18); G.Rect(x + 28, y + 17, 8, 6, 0xFFFFD86A); }
+            else if (i == 13) { G.Glow(x + 32, y + 31, 15, 0xFF7AD8FF, 150); G.Circle(x + 32, y + 31, 10, 0xFF58B8FF); G.Circle(x + 30, y + 29, 4, 0xFFFFFFFF); }
+            else if (i == 0 || i == 1 || i == 7) { LgArt.Img("assets/icons/eq_15.png", x + 15, y + 14, 34, 34); }
+            else if (i == 2 || i == 5) { LgArt.Img("assets/icons/nav_11.png", x + 15, y + 14, 34, 34); }
+            else if (i == 3) { LgArt.Img("assets/icons/nav_13.png", x + 15, y + 14, 34, 34); }
+            else if (i == 4 || i == 8) { LgArt.Img("assets/icons/nav_10.png", x + 15, y + 14, 34, 34); }
+            else { LgArt.Img("assets/icons/nav_7.png", x + 15, y + 14, 34, 34); }
+            TL(x + 64, y + 15, LgData.T("shop", g.ShopName, i), LgUi.Paper, 14, true, w - 160);
+            TL(x + 64, y + 34, cur[c] + " " + LgData.N(g.ShopCost(i)), cc[c], 12.5, true, w - 156);
+            G.TextL(x + 64, y + 51, Tr.F("shop.today", "今日 {0}", LgData.I(g.shopBuy[i]) + "/" + LgData.I(g.ShopLimit[i])), LgUi.Dim, 11, false);
+            if (LgUi.BtnC(x + w - 88, y + 16, 76, 30, Tr.T("shop.buy", "购买"), g.Cur(c) >= g.ShopCost(i) && g.shopBuy[i] < g.ShopLimit[i], 2)) { g.Buy(i); Sfx.Coin(); }
+        }
+        TL(CX + 20, CY + CH - 20, Tr.F("shop.own", "持有：金币 {0} · 元宝 {1} · 荣誉 {2}", LgData.N(g.gold), LgData.N(g.ingot), LgData.N(g.honor)) + " · " + Tr.F("shop.own2", "贡献 {0}（元宝全部来自游戏内产出，无付费）", LgData.N(g.contrib)), LgUi.Dim, 12, false, CW - 40);
+    }
+
+    void PageMail() {
+        LgGame g = this.g;
+        LgUi.Header(CX + 10, CY + 8, CW - 20, Tr.F("mail.head", "邮箱 · {0} 封", LgData.I(g.mails.Count)));
+        int per = 8;
+        int pages = (g.mails.Count + per - 1) / per;
+        if (this.listPage >= pages) { this.listPage = Math.Max(0, pages - 1); }
+        for (int j = 0; j < per; j = j + 1) {
+            int i = this.listPage * per + j;
+            if (i >= g.mails.Count) { break; }
+            LgMail m = g.mails[i];
+            double y = CY + 46 + j * 58;
+            G.RRect(CX + 14, y, CW - 28, 52, 4, m.claimed ? 0xFF100C0A : 0xFF201610);
+            G.RStroke(CX + 14, y, CW - 28, 52, 4, m.claimed ? 0xFF2A2018 : 0xFF5A4228, 1);
+            TL(CX + 28, y + 16, m.Title(), m.claimed ? LgUi.Dim : LgUi.Gold, 14, true, 300);
+            string rw = "";
+            if (m.gold > 0) { rw = rw + Tr.T("cur.gold", "金币") + " " + LgData.N(m.gold) + " "; }
+            if (m.ingot > 0) { rw = rw + Tr.T("cur.ingot", "元宝") + " " + LgData.N(m.ingot) + " "; }
+            if (m.stones > 0) { rw = rw + Tr.T("cur.stones", "强化石") + " " + LgData.N(m.stones) + " "; }
+            if (m.keys > 0) { rw = rw + Tr.T("cur.keys", "钥匙") + " " + LgData.N(m.keys) + " "; }
+            if (m.honor > 0) { rw = rw + Tr.T("cur.honor", "荣誉") + " " + LgData.N(m.honor); }
+            string body = m.Body();
+            if (G.Measure(body, 12) > 430) { List<string> ch = Txt.Chars(body); string b2 = ""; for (int k = 0; k < ch.Count && G.Measure(b2, 12) < 410; k = k + 1) { b2 = b2 + ch[k]; } body = b2 + "…"; }
+            TL(CX + 28, y + 36, body, LgUi.Dim, 12, false, CW - 160);
+            TR(CX + CW - 130, y + 16, rw, 0xFFFFD04A, 12, false, 290);
+            bool hasR = m.gold + m.ingot + m.stones + m.keys + m.honor > 0;
+            if (hasR && LgUi.BtnC(CX + CW - 110, y + 12, 80, 28, m.claimed ? Tr.T("ui.claimed", "已领取") : Tr.T("ui.claim", "领取"), !m.claimed, 2)) { g.ClaimMail(i); Sfx.Coin(); }
+        }
+        if (LgUi.BtnC(CX + 20, CY + CH - 38, 140, 28, Tr.T("mail.claimall", "一键领取"), g.UnclaimedMail() > 0, 2)) { for (int i = 0; i < g.mails.Count; i = i + 1) { g.ClaimMail(i); } Sfx.Coin(); }
+        this.listPage = LgUi.Pager(CX + CW / 2, CY + CH - 38, this.listPage, pages);
+    }
+
+    void PageStats() {
+        LgGame g = this.g;
+        LgUi.Header(CX + 10, CY + 8, CW - 20, LgData.T("navb", NavBot, 6));
+        double h = Math.Max(1, g.sessTime) / 3600.0;
+        string[] k = new string[] { Tr.T("stats.0", "本次挂机时长"), Tr.T("stats.1", "击杀 / 小时"), Tr.T("stats.2", "经验 / 小时"), Tr.T("stats.3", "金币 / 小时"), Tr.T("stats.4", "累计击杀"), Tr.T("stats.5", "累计游戏时长"), Tr.T("stats.6", "死亡次数"), Tr.T("stats.7", "首领击杀"), Tr.T("stats.8", "预计离线每小时击杀") };
+        string[] v = new string[] { LgData.Dur(g.sessTime), LgData.N(g.sessKills / h), LgData.N(g.sessExp / h), LgData.N(g.sessGold / h), LgData.N(g.kills), LgData.Dur(g.playTime), LgData.I(g.deaths), LgData.N(g.cnt[3]), LgData.N(3600 / g.KillSeconds() * 0.6) };
+        for (int i = 0; i < k.Length; i = i + 1) {
+            double y = CY + 56 + i * 32;
+            G.RRect(CX + 14, y - 12, 380, 28, 3, i % 2 == 0 ? 0x40201810 : 0x00000000);
+            G.TextL(CX + 28, y + 2, k[i], LgUi.Dim, 14, false);
+            G.TextR(CX + 380, y + 2, v[i], LgUi.Paper, 14, true);
+        }
+        double x2 = CX + 410;
+        LgUi.Inset(x2, CY + 44, CW - 424, 300);
+        G.TextL(x2 + 14, CY + 64, Tr.T("stats.drops", "装备掉落（按稀有度）"), LgUi.Gold, 14, true);
+        int mx = 1; for (int r = 0; r < 6; r = r + 1) { if (g.dropRar[r] > mx) { mx = g.dropRar[r]; } }
+        double lab = 40; for (int r = 0; r < 6; r = r + 1) { lab = Math.Max(lab, G.Measure(LgData.T("rar", LgData.Rar, r), 13) * 1.08); }
+        if (lab > 130) { lab = 130; }
+        double bx = x2 + 14 + lab + 10; double bwMax = x2 + CW - 424 - 60 - bx;
+        for (int r = 0; r < 6; r = r + 1) {
+            double y = CY + 88 + r * 40;
+            TL(x2 + 14, y + 10, LgData.T("rar", LgData.Rar, r), LgData.RarColor[r], 13, true, lab);
+            G.RRect(bx, y, bwMax * g.dropRar[r] / mx + 2, 20, 3, LgData.RarColor[r]);
+            G.TextL(bx + 6 + bwMax * g.dropRar[r] / mx, y + 10, LgData.I(g.dropRar[r]), LgUi.Paper, 12, false);
+        }
+        if (LgUi.Btn(x2 + 14, CY + 360, 180, 30, Tr.T("stats.reset", "重置本次统计"), true)) { g.sessTime = 0; g.sessKills = 0; g.sessExp = 0; g.sessGold = 0; }
+    }
+
+    void PageHelp() {
+        LgUi.Header(CX + 10, CY + 8, CW - 20, Tr.T("help.head2", "帮助与核心数值公式全公开"));
+        if (LgUi.Tab(CX + 14, CY + 44, 130, 26, Tr.T("help.tab0", "玩法指南"), this.helpTab == 0)) { this.helpTab = 0; Sfx.Tick(); }
+        if (LgUi.Tab(CX + 150, CY + 44, 130, 26, Tr.T("help.tab1", "核心公式"), this.helpTab == 1)) { this.helpTab = 1; Sfx.Tick(); }
+        if (this.helpTab == 1) {
+            string[] fm = new string[] {
+                Tr.T("fm.0", "【1. 伤害公式】出手伤害 = max(1, (随机主属性 × 技能倍率 - 随机对应防御) × 暴击倍率 × (1 - 减伤))；幸运每点提高打出属性上限概率 10%（幸运 ≥ 9 必打上限）。"),
+                Tr.T("fm.1", "【2. 战力公式】战力 = 生命×0.15 + 主属性均值×4.5 + (防御均值+魔防均值)×2.2 + 暴击×600 + 减伤×800 + 幸运×35；可直观衡量实战强度。"),
+                Tr.T("fm.2", "【3. 装备与强化】单件主属性 = 部位基数 × 稀有度系数 × (系数/100) × (1 + 强化等级×8%)；+8 以上失败才掉级，佩戴幸运符可保级，继承/转移无损迁移。"),
+                Tr.T("fm.3", "【4. 40 孔宝石与天书】10 部位各 4 孔（攻/血/防/特殊），3 合 1 升阶，最高 10 级；天书按品阶占负重（1~3），总负重上限随转生提升至 16，特戒仅在佩戴天书栏生效。"),
+                Tr.T("fm.4", "【5. 符文之语与圣灵】在铁匠铺按顺序激活 2~4 枚符文触发套装词条；圣灵图谱每解锁一尊提供全属性百分比，神兵图鉴按木桶效应（每阶最低稀有度）提供额外加成。"),
+                Tr.T("fm.5", "【6. 境界与转生】每 15 级一处境界瓶颈，破境永久 +10% 主属性与 +12% 生命；满级转生（最高 8 转）永久提升等级上限 +10 级与全属性 ×1.35，并解锁高阶地图与秘境探险。"),
+                Tr.T("fm.6", "【7. 秘境与克制】1 转解锁秘境探险，最高层数 = 当前等级 + 100；部分秘境首领带麻痹/隐身特性，若未佩戴对应抗性特戒，战斗将承受高额压制惩罚。"),
+                Tr.T("fm.7", "【8. 活态世界与反作弊】八大钱庄按小时累计收益，被 AI 夺走时通过邮件结算历史收益；存档采用本机硬件指纹加密 + 单调序列防 S/L 回档 + 四层反加速保护。")
+            };
+            double fy = CY + 82;
+            for (int i = 0; i < fm.Length; i = i + 1) {
+                fy = LgArt.Wrap(CX + 22, fy, CW - 44, fm[i], i % 2 == 0 ? 0xFFFFE8B8 : LgUi.Paper, 13, 19) + 10;
+            }
+            return;
+        }
+        string[] t = new string[] {
+            Tr.T("help.0", "【挂机】角色在地图上自动寻路攻击最近的怪物。打不过就换低级地图，或强化装备。离线最多结算 12 小时（效率 60%）。"),
+            Tr.T("help.1", "【属性】攻击/魔法/道术为区间值，每次出手在区间内随机；幸运会提高打出上限的几率。防御抵挡物理伤害，魔防抵挡魔法与道术伤害。"),
+            Tr.T("help.2", "【装备】12 个部位、6 种稀有度（普通→神话）。系数影响全部属性，可在铁匠铺洗炼；强化每级 +8%；升阶提升物品等级。"),
+            Tr.T("help.3", "【成长】等级 → 转生（上限 +10）→ 内功 → 技能 → 宝石 → 图鉴 → 称号 → 行会技能，多线并行提升战力。"),
+            Tr.T("help.4", "【首领】地图首领每日 5 次（共享）；首领巢穴每只 1 小时复活；世界首领每 2 小时降临，比拼伤害。"),
+            Tr.T("help.5", "【挑战】无尽回廊无限爬层；英灵塔夺取席位领俸禄；竞技场每日 5 次；押运每日 3 次，可劫 AI 镖车 3 次。"),
+            Tr.T("help.6", "【行会】加入 AI 行会或自建，每日捐献得贡献，升级行会技能；每日可发起一次烽火城争夺战。"),
+            Tr.T("help.7", "【单机说明】本游戏为单机版：排行榜、竞技场、聊天、播报中的其他角色都是 AI，名字带「AI」标记。元宝全部来自游戏内产出。"),
+            Tr.T("help.8", "【快捷键】H 回到挂机 · B 背包 · F 铁匠铺 · M 静音 · Esc 返回 · F11 全屏 · F12 或 ~ 老板键")
+        };
+        double y = CY + 82;
+        for (int i = 0; i < t.Length; i = i + 1) { y = LgArt.Wrap(CX + 24, y, CW - 48, t[i], i % 2 == 0 ? LgUi.Paper : 0xFFD8C8A8, 13.5, 20) + 8; }
+    }
+
+
+    // ---------------- 新手引导 ----------------
+    public static string[] QT = new string[] {
+        "观察挂机：击杀 10 只怪物", "打开「背包」穿上更好的装备", "达到 8 级后传送到「落叶林」", "在「铁匠铺」把武器强化到 +3",
+        "在挂机页挑战一次地图首领", "在「每日福利」签到", "在「技能」升级任意技能", "在「竞技场」挑战一次",
+        "通关「无尽回廊」第 3 层", "在「押运」送出一趟镖车", "加入一个行会", "在「宝石」镶嵌一颗宝石", "达到 30 级", "达到 60 级并转生"
+    };
+    public static int[] QPage = new int[] { 0, PBag, 1, PForge, 0, 12, 15, 6, 4, 7, 8, 16, 0, 13 };
+    bool QDone(int q) {
+        LgGame g = this.g;
+        if (q == 0) { return g.kills >= 10; }
+        if (q == 1) { return g.UpgradeCount() == 0 && g.kills >= 20; }
+        if (q == 2) { return g.map >= 1; }
+        if (q == 3) { return g.slotEnh[0] >= 3; }
+        if (q == 4) { return g.cnt[3] >= 1 || g.bossTries < 5; }
+        if (q == 5) { return g.signDays >= 1; }
+        if (q == 6) { for (int k = 0; k < LgData.SkillCount; k = k + 1) { if (g.skillLv[k] >= 2) { return true; } } return false; }
+        if (q == 7) { return g.arenaWins >= 1 || g.arenaTickets < 5; }
+        if (q == 8) { return g.floor >= 3; }
+        if (q == 9) { return g.cnt[7] >= 1 || g.escRuns >= 1; }
+        if (q == 10) { return g.guild >= 0; }
+        if (q == 11) { return g.TotalInlaidGems() > 0; }
+        if (q == 12) { return g.level >= 30; }
+        return g.rb >= 1;
+    }
+    void CheckQuest() {
+        LgGame g = this.g;
+        if (g.quest >= QT.Length) { return; }
+        if (this.QDone(g.quest)) {
+            double gold = 500 + g.quest * 800;
+            g.gold = g.gold + gold; g.ingot = g.ingot + 20; g.stones = g.stones + 5;
+            this.Toast(Tr.F("guide.done", "引导完成：{0}（金币 +{1} 元宝 +20 强化石 +5）", LgData.T("guide", QT, g.quest), LgData.N(gold)));
+            if (g.quest == 4) { g.gemInv[1] = g.gemInv[1] + 1; g.gemInv[25] = g.gemInv[25] + 1; }
+            g.quest = g.quest + 1;
+            this.fx.Burst(CX + CW / 2, CY - 2, 30, LgUi.Gold, 260, 3);
+            Sfx.Total();
+        }
+    }
+    void QuestBar() {
+        return;
+    }
+    // 高亮引导目标（导航按钮）
+    void QuestFocus() {
+        LgGame g = this.g;
+        if (!g.guideHighlight || g.quest >= QT.Length || this.offlineText != null) { return; }
+        int p = QPage[g.quest];
+        if (p == this.page) { return; }
+        double x; double y; double w; double h;
+        if (p < 20) { x = this.NavX(p % 10, p / 10); y = 6 + (p / 10) * 38; w = 96; h = 32; }
+        else { x = CX + (p - PBag) * 84; y = CY + CH + 6; w = 80; h = 30; }
+        double a = Math.Sin(this.time * 5) * 0.5 + 0.5;
+        G.RStroke(x - 2, y - 2, w + 4, h + 4, 5, G.A(LgUi.Gold, 0.55 + 0.45 * a), 2.0);
+    }
+}

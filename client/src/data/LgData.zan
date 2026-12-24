@@ -1,0 +1,334 @@
+using System;
+using System.Collections.Generic;
+using Kit;
+
+// 赤焰远征 v3 —— 静态数值表。所有地名、怪物、装备、称号、行会名均为本项目原创。
+public class LgData {
+    // ---------------- 职业 ----------------
+    // 0 武者（攻击） 1 术士（魔法） 2 符师（道术）
+    public static string[] Cls = new string[] { "武者", "术士", "符师" };
+    public static string[] ClsStat = new string[] { "攻击", "魔法", "道术" };
+    public static string[] ClsDesc = new string[] {
+        "近身搏杀，气血与防御最高。专精「攻击」属性，技能偏重单体爆发与减伤。",
+        "远程施法，伤害最高但身板脆。专精「魔法」属性，群攻技能清怪最快。",
+        "召唤灵狐并施毒，攻守均衡。专精「道术」属性，持续伤害与治疗兼备。"
+    };
+    public static int[] ClsColor = new int[] { 0xFFE8A04A, 0xFF7AA8FF, 0xFF6FD69A };
+
+    // ---------------- 地图 ----------------
+    public static string[] Map = new string[] {
+        "青石村郊", "落叶林", "废弃矿洞", "蛇骨荒原", "幽冥古墓",
+        "赤焰峡谷", "寒霜冰窟", "天陨神殿", "虚空裂隙", "苍龙之巅"
+    };
+    public static int[] MapLv = new int[] { 1, 8, 16, 25, 35, 45, 55, 65, 80, 100 };
+    public static int[] MapRb = new int[] { 0, 0, 0, 0, 0, 0, 0, 1, 3, 5 };       // 需要转生
+    public static int[] MapColor = new int[] { 0xFF6E9A5A, 0xFF8A9A3A, 0xFF8A6A4A, 0xFFB09A6A, 0xFF6A5A8A, 0xFFD0603A, 0xFF7AB0D8, 0xFFD8C07A, 0xFF9A6AD8, 0xFF5AC0A8 };
+    public static string[] MapDesc = new string[] {
+        "村外的田埂与石墙，适合初出茅庐的冒险者。",
+        "终年落叶的密林，林中野兽成群。",
+        "矿工早已离去，只剩游荡的骸骨与石怪。",
+        "风沙下埋着巨蛇的骸骨，毒物横行。",
+        "古代王侯的陵墓，亡灵在此守望。",
+        "岩浆在峡谷底部翻涌，炎魔从裂缝中爬出。",
+        "千年不化的冰窟，寒气能冻结血液。",
+        "坠落人间的神殿残骸，守卫仍在执行命令。",
+        "空间撕裂之处，异界生物源源不断。",
+        "传说中苍龙栖息的峰顶，只有强者能立足。"
+    };
+    // 每图 4 种怪（最后一个为本图首领）
+    public static string[] Mon = new string[] {
+        "田鼠", "稻草傀儡", "野狗", "狂暴野猪王",
+        "林狼", "树精", "毒蛛", "千年树妖",
+        "矿洞骷髅", "石甲虫", "掘地鼠人", "骷髅矿监",
+        "沙蝎", "骨蛇", "荒原蛮兵", "蛇骨巨蟒",
+        "守墓僵尸", "幽魂", "尸蝠", "古墓尸王",
+        "炎魔仆从", "熔岩蜥", "火灵", "焚狱炎魔",
+        "冰原狼", "霜灵", "雪怪", "寒冰魔母",
+        "神殿卫士", "堕落祭司", "石像鬼", "陨星守护神",
+        "虚空行者", "裂隙魔眼", "异界触手", "虚空吞噬者",
+        "龙鳞卫", "飞龙", "龙裔术士", "苍龙之魂"
+    };
+    // 形态：0 野猪 1 战将 2 魔眼 3 翼魔 4 骸骨 5 熔岩巨像 6 巫妖 7 巨蝎 8 苍龙 9 恶狼 10 骨龙 11 冰霜女皇
+    public static int[] MonShape = new int[] {
+        9, 1, 9, 0,  9, 5, 7, 5,  4, 7, 1, 4,  7, 10, 1, 8,  1, 6, 3, 4,
+        1, 0, 6, 5,  9, 11, 5, 11,  1, 6, 3, 5,  6, 2, 2, 2,  1, 8, 1, 8
+    };
+    // 怪物等级 = 地图等级 + 偏移
+    public static int MonLv(int map, int k) { return LgData.MapLv[map] + (k == 3 ? 6 : k * 2) + LgData.MapRb[map] * 4; }
+
+    // ---------------- 装备 ----------------
+    public const int Slots = 12;
+    public static string[] Slot = new string[] { "武器", "头盔", "衣服", "项链", "左护腕", "右护腕", "左戒指", "右戒指", "腰带", "战靴", "勋章", "宝玉" };
+    // 背包里的物品部位（左右合并）：护腕 4/5 → 4；戒指 6/7 → 6
+    public static string[] Tier = new string[] { "青铜", "精钢", "玄铁", "赤金", "寒玉", "星辰", "焚天", "太初", "鸿蒙", "永恒" };
+    public static int TierOf(int il) { int t = il / 10; return t > 9 ? 9 : t; }
+    public static string[] WeaponNoun = new string[] { "战刃", "法杖", "符剑" };
+    public static string[] SlotNoun = new string[] { "", "盔", "甲", "项链", "护腕", "护腕", "指环", "指环", "腰带", "战靴", "勋章", "宝玉" };
+    public static string[] ArmorNounCls = new string[] { "战甲", "法袍", "道衣" };
+    public static string[] Rar = new string[] { "普通", "优秀", "精良", "史诗", "传说", "神话" };
+    public static int[] RarColor = new int[] { 0xFFD8D8D0, 0xFF6FE07A, 0xFF5AA8FF, 0xFFC07AFF, 0xFFFFA43A, 0xFFFF4A4A };
+    public static double[] RarMul = new double[] { 1.0, 1.15, 1.32, 1.52, 1.76, 2.05 };
+    public static string ItemName(int slot, int il, int cls) {
+        string t = LgData.T("tier", LgData.Tier, LgData.TierOf(il));
+        string n;
+        if (slot == 0) { n = LgData.T("weapon", LgData.WeaponNoun, cls); }
+        else if (slot == 2) { n = LgData.T("armor", LgData.ArmorNounCls, cls); }
+        else { n = LgData.T("slotnoun", LgData.SlotNoun, slot); }
+        return Tr.F("item.name", "{0}{1}", t, n);
+    }
+
+    // ---------------- 技能（每职业 8 个，共 24 个；支持 10/20/30 级突破与二选一符文分支） ----------------
+    public const int SkillCount = 8;
+    public static string[] Skill = new string[] {
+        "破军斩", "旋风斩", "烈焰刀", "金刚体", "蛮牛冲撞", "开天斩", "嗜血狂攻", "战神降临",
+        "炎爆术", "雷光链", "流星火雨", "魔法盾", "寒冰咆哮", "紫霄神雷", "护体灵环", "焚天灭世",
+        "灵符击", "召唤灵狐", "噬心毒", "回春术", "幽冥毒阵", "太极真言", "召唤圣兽", "阴阳逆转"
+    };
+    public static string[] SkillDesc = new string[] {
+        "普攻附带额外 {0}% 攻击伤害。",
+        "每 6 秒横扫周围，造成 {0}% 群体伤害。",
+        "每 10 秒蓄力一刀，造成 {0}% 伤害。",
+        "被动：受到伤害降低 {0}%。",
+        "每 8 秒冲撞震荡周围，造成 {0}% 群体伤害。",
+        "每 14 秒劈出烈焰剑气，造成 {0}% 穿透爆发。",
+        "被动：攻击附带 {0}% 生命偷取。",
+        "每 20 秒战神附体，造成 {0}% 终极斩杀并强化暴击。",
+        "主动：每 4 秒造成 {0}% 魔法伤害。",
+        "每 7 秒连锁闪电，弹射 3 个目标各 {0}%。",
+        "每 12 秒火雨覆盖全场，造成 {0}% 群体伤害。",
+        "被动：受到伤害降低 {0}%（消耗法力）。",
+        "每 9 秒掀起冰霜风暴，造成 {0}% 群体寒冰伤害。",
+        "每 15 秒引动紫雷轰击，造成 {0}% 巨额爆发。",
+        "被动：护体灵环额外减伤 {0}% 并提升气血上限。",
+        "每 22 秒召唤三段陨石，造成 {0}% 焚天轰炸。",
+        "普攻附带额外 {0}% 道术伤害。",
+        "灵狐随行作战，每秒造成 {0}% 道术伤害。",
+        "目标中毒，每秒损失 {0}% 道术伤害。",
+        "每 8 秒恢复 {0}% 道术的气血。",
+        "每 9 秒布下毒阵，造成 {0}% 群体道术伤害。",
+        "每 13 秒凝聚真气重创目标 {0}%，并吸取气血。",
+        "召唤赤焰圣兽协同，每秒造成 {0}% 道术伤害。",
+        "每 18 秒阴阳逆转，重创 {0}% 并大幅恢复气血。"
+    };
+    public static int[] SkillUnlock = new int[] { 1, 8, 16, 26, 38, 50, 65, 75 };
+    public static int[] SkillUnlockRb = new int[] { 0, 0, 0, 0, 0, 0, 1, 2 };
+    public static double[] SkillBase = new double[] {
+        30, 120, 260, 8, 160, 340, 6, 420,
+        100, 70, 150, 12, 135, 310, 8, 400,
+        25, 35, 30, 200, 130, 240, 55, 340
+    };
+    public static double[] SkillGrow = new double[] {
+        6, 12, 20, 1, 14, 26, 0.5, 32,
+        10, 8, 14, 1, 12, 24, 0.6, 30,
+        5, 4, 4, 15, 12, 18, 6, 26
+    };
+    public static string[] SkillRuneA = new string[] {
+        "狂刃：威力+18%", "疾风：冷却-20%", "炽炎：暴伤+15%", "铁壁：减伤+3%",
+        "震岳：威力+18%", "破甲：穿透+8%", "饮血：吸血+3%", "天威：暴击+6%",
+        "爆燃：威力+18%", "急雷：冷却-20%", "连星：冷却-20%", "灵铠：减伤+3%",
+        "极寒：威力+18%", "天罚：穿透+8%", "玄盾：减伤+3%", "灾炎：暴伤+15%",
+        "破邪：威力+18%", "双狐：威力+20%", "蚀骨：穿透+8%", "甘霖：回复+22%",
+        "剧毒：威力+18%", "聚灵：冷却-20%", "赤炎：威力+20%", "生息：吸血+4%"
+    };
+    public static string[] SkillRuneB = new string[] {
+        "连斩：暴击+4%", "碎甲：穿透+6%", "裂空：穿透+10%", "反震：反伤+5%",
+        "狂奔：冷却-20%", "焚魂：暴伤+18%", "狂暴：主属性+5%", "不屈：减伤+4%",
+        "余烬：穿透+6%", "高压：威力+18%", "灼魂：威力+20%", "回流：气血+6%",
+        "冰封：冷却-20%", "雷域：暴击+6%", "生灵：气血+8%", "星陨：冷却-20%",
+        "神速：暴击+4%", "噬魂：吸血+3%", "蔓延：威力+20%", "护脉：减伤+3%",
+        "腐心：冷却-20%", "吸星：吸血+4%", "护主：减伤+4%", "破虚：穿透+10%"
+    };
+    public static double SkillVal(int sid, int lv) { return LgData.SkillBase[sid] + LgData.SkillGrow[sid] * (lv - 1); }
+    public static double SkillCost(int lv) { return Math.Floor(200 * Math.Pow(lv, 2.2)); }
+
+    // ---------------- 装备天赋词条 ----------------
+    public static string[] ItemTalent = new string[] {
+        "无天赋", "防麻痹", "防隐身", "暴伤+12%", "吸血+3%", "破甲+5%", "经验+8%"
+    };
+
+    // ---------------- 符文之语（1#~14# 符文 + 龙珠九形态） ----------------
+    public static string[] RuneName = new string[] {
+        "1# 烈火符", "2# 寒霜符", "3# 雷鸣符", "4# 疾风符", "5# 玄土符", "6# 青木符", "7# 破军符",
+        "8# 镇魂符", "9# 天罡符", "10# 星辰符", "11# 幽冥符", "12# 焚天符", "13# 太初符", "14# 鸿蒙符"
+    };
+    public static string[] DragonForm = new string[] {
+        "未觉醒", "一星·初生龙珠", "二星·赤焰龙珠", "三星·沧澜龙珠", "四星·玄雷龙珠",
+        "五星·星陨龙珠", "六星·太古龙珠", "七星·涅槃龙珠", "八星·混沌龙珠", "九星·鸿蒙圣珠"
+    };
+    public static string[] DragonAttrName = new string[] { "龙血·气血", "龙威·主攻", "龙鳞·物防", "龙魂·魔防" };
+
+    // ---------------- 五行修炼 / 爵位 / 圣灵图谱 / 称谓天梯 ----------------
+    public static string[] WuxingName = new string[] { "金·锋锐", "木·长生", "水·玄御", "火·焚炎", "土·厚载" };
+    public static string[] WuxingStat = new string[] { "主属性", "气血上限", "魔防", "暴伤", "物理防御" };
+    public static int[] WuxingColor = new int[] { 0xFFFFD86A, 0xFF68E07A, 0xFF68B8FF, 0xFFFF684A, 0xFFD0A060 };
+
+    public static string[] NobleName = new string[] {
+        "平民", "乡绅", "豪杰", "县令", "大臣", "伯爵", "侯爵", "国公", "亲王"
+    };
+    public static double[] NobleNeed = new double[] { 0, 1000, 3500, 9000, 22000, 50000, 110000, 240000, 500000 };
+    // 伯爵起限量竞争席位（前 19 / 9 / 4 / 1 名）
+    public static int[] NobleSeatLimit = new int[] { 999, 999, 999, 999, 999, 19, 9, 4, 1 };
+
+    public static string[] AtlasName = new string[] {
+        "上古赤焰剑", "山海青龙", "太古朱雀", "玄武镇海",
+        "白虎裂空", "九尾天狐", "混沌星盘", "鸿蒙圣鼎"
+    };
+    public static int[] AtlasColor = new int[] {
+        0xFFFF6A4A, 0xFF5AE08A, 0xFFFF9A4A, 0xFF58B8FF,
+        0xFFE8E0C8, 0xFFFF8AC8, 0xFFB87AFF, 0xFFFFD85A
+    };
+
+    public static string[] RankTitle = new string[] {
+        "凡俗行者", "练气初阶", "筑基修士", "开光灵士", "融合真修",
+        "心动道者", "金丹真人", "元婴老祖", "出窍尊者", "分神圣君",
+        "合体天尊", "洞虚帝君", "大乘道祖", "渡劫仙尊", "散仙剑圣",
+        "真仙主宰", "金仙无极", "太乙神皇", "大罗圣帝", "鸿蒙至尊"
+    };
+
+    // ---------------- 境界卡点（每 15 级突破一次，共 8 重境界） ----------------
+    public static string[] Realm = new string[] { "凡胎", "炼体", "凝气", "筑基", "金丹", "元婴", "化神", "渡劫", "飞升" };
+    public static int[] RealmLv = new int[] { 15, 30, 45, 60, 75, 90, 105, 120 };
+
+    // ---------------- 宝石（8 部位 × 5 孔 = 40 孔，6 种宝石 + 变异天赋） ----------------
+    public const int GemParts = 8;
+    public const int GemSockets = 5;
+    public const int GemTypes = 6;
+    public static int[] GemPartSlot = new int[] { 0, 1, 2, 3, 4, 6, 8, 9 };
+    public static string[] Gem = new string[] { "赤炎石", "玄冰石", "翠灵石", "金曜石", "裂空石", "灵风石" };
+    public static string[] GemStat = new string[] { "主属性", "魔防", "生命", "防御", "暴击/暴伤", "破甲穿透" };
+    public static int[] GemColor = new int[] { 0xFFFF5A4A, 0xFF5AB0FF, 0xFF5AE07A, 0xFFFFD04A, 0xFFC878FF, 0xFF58E8D0 };
+    public static string[] GemMut = new string[] { "无变异", "破甲+2%", "暴伤+4%", "吸血+1%", "减伤+1.5%" };
+    public static double GemVal(int type, int lv) {
+        if (lv <= 0) { return 0; }
+        if (type == 4) { return 0.004 * lv; }
+        if (type == 5) { return 0.006 * lv; }
+        double b = type == 2 ? 28 : (type == 0 ? 3 : 2.5);
+        return Math.Floor(b * Math.Pow(1.42, lv - 1));
+    }
+
+    // ---------------- 天书与特戒 BD（负重 1 普通天书 / 负重 4 六大特效天书） ----------------
+    public static string[] BookName = new string[] {
+        "破军天书", "灵法天书", "玄道天书", "金刚天书", "冰心天书", "长生气血书",
+        "镇魂麻痹诀", "幽影隐身录", "玄元护身经", "涅槃复活典", "嗜血魔典", "荆棘反伤志"
+    };
+    public static string[] BookDesc = new string[] {
+        "永久提升物理攻击力，受系数与品质加成（负重 1）",
+        "永久提升魔法攻击力，受系数与品质加成（负重 1）",
+        "永久提升道术攻击力，受系数与品质加成（负重 1）",
+        "永久提升物理防御力，受系数与品质加成（负重 1）",
+        "永久提升魔法防御力，受系数与品质加成（负重 1）",
+        "永久提升气血上限，受系数与品质加成（负重 1）",
+        "特戒特效：攻击 12% 几率麻痹目标 1.5 秒（负重 4）",
+        "特戒特效：周期隐身闪避并回复 6% 气血（负重 4）",
+        "特戒特效：玄元护体，最终减伤额外 +25%（负重 4）",
+        "特戒特效：每场战斗首次致命伤涅槃复活，恢复 50% 气血（负重 4）",
+        "特戒特效：所有攻击与技能附带 10% 吸血（负重 4）",
+        "特戒特效：受到攻击时反弹 18% 伤害给攻击者（负重 4）"
+    };
+    public static int[] BookColor = new int[] {
+        0xFFE8A04A, 0xFF7AA8FF, 0xFF6FD69A, 0xFFFFD04A, 0xFF68C8FF, 0xFF5AE07A,
+        0xFFFF9A3A, 0xFF9A7AFF, 0xFF58D8FF, 0xFFFF5A5A, 0xFFE84A7A, 0xFF8AE058
+    };
+
+    // ---------------- 多维回收模式（一物五吃） ----------------
+    public static string[] RecycleMode = new string[] {
+        "金币 + 强化石", "挂机经验", "境界修为", "竞技荣誉", "黑铁 + 宝石碎片"
+    };
+
+    // ---------------- 首领巢穴（8 只全独立专属立绘：0~1 过渡、2~4 掉转生证明、5~7 掉转生+渡劫证明） ----------------
+    public static string[] Lair = new string[] { "裂齿狼王", "赤甲蝎后", "骨龙残骸", "噬魂巫妖", "熔火巨人", "冰霜女皇", "天陨战神", "混沌龙皇" };
+    public static int[] LairLv = new int[] { 18, 28, 40, 52, 65, 78, 95, 115 };
+    public static int[] LairShape = new int[] { 9, 7, 10, 6, 5, 11, 1, 8 };
+
+    // ---------------- 称号 ----------------
+    public static string[] Title = new string[] {
+        "初出茅庐", "猎手", "百战老兵", "回廊行者", "回廊征服者", "竞技新星",
+        "竞技之王", "屠魔者", "镖局常客", "寻宝达人", "行会栋梁", "烽火城主",
+        "转生者", "不灭传说"
+    };
+    public static string[] TitleCond = new string[] {
+        "达到 5 级", "击杀 1000 只怪物", "击杀 2 万只怪物", "无尽回廊 30 层", "无尽回廊 100 层", "竞技场进入前 100",
+        "竞技场第 1 名", "击败 50 个首领", "完成 20 次押运", "寻宝 100 次", "行会贡献 5000", "以会长身份占领烽火城",
+        "完成 1 次转生", "完成 5 次转生"
+    };
+    // 称号加成：主属性 / 生命 百分比
+    public static double[] TitleAtk = new double[] { 0.01, 0.02, 0.04, 0.03, 0.06, 0.03, 0.10, 0.05, 0.03, 0.03, 0.04, 0.12, 0.05, 0.15 };
+    public static double[] TitleHp = new double[] { 0.02, 0.02, 0.05, 0.04, 0.06, 0.03, 0.08, 0.05, 0.04, 0.03, 0.06, 0.10, 0.08, 0.15 };
+    public static int[] TitleColor = new int[] { 0xFFD8D8D0, 0xFF6FE07A, 0xFF5AA8FF, 0xFF5AA8FF, 0xFFC07AFF, 0xFF5AA8FF, 0xFFFFA43A, 0xFFC07AFF, 0xFF6FE07A, 0xFF6FE07A, 0xFFC07AFF, 0xFFFF4A4A, 0xFFC07AFF, 0xFFFF4A4A };
+
+    // ---------------- 成就（kind 计数器下标, 目标, 奖励元宝） ----------------
+    public static string[] Ach = new string[] {
+        "初战告捷", "百兽猎人", "千兽猎人", "万兽猎人",
+        "等级 20", "等级 40", "等级 60", "首次转生", "三转",
+        "首领克星", "首领终结者", "巢穴探险", "回廊 10 层", "回廊 50 层", "回廊 150 层",
+        "竞技初胜", "竞技十胜", "押运新手", "劫镖者", "强化 +5", "强化 +10",
+        "宝石 5 级", "内功 30 级", "寻宝 10 次", "图鉴 20 件", "图鉴 60 件",
+        "家财万贯", "富可敌国", "英灵塔 20 层", "攻城胜利"
+    };
+    // 计数器：0 击杀 1 等级 2 转生 3 首领击杀 4 巢穴击杀 5 回廊层 6 竞技胜 7 押运完成 8 劫镖成功 9 最高强化 10 最高宝石 11 内功 12 寻宝次数 13 图鉴数 14 累计金币 15 英灵塔层 16 攻城胜
+    public static int[] AchKey = new int[] { 0, 0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 4, 5, 5, 5, 6, 6, 7, 8, 9, 9, 10, 11, 12, 13, 13, 14, 14, 15, 16 };
+    public static double[] AchNeed = new double[] { 1, 100, 1000, 10000, 20, 40, 60, 1, 3, 10, 100, 5, 10, 50, 150, 1, 10, 1, 1, 5, 10, 5, 30, 10, 20, 60, 100000, 10000000, 20, 1 };
+    public static int[] AchGem = new int[] { 10, 20, 50, 100, 20, 50, 100, 100, 200, 30, 150, 30, 20, 80, 200, 10, 40, 10, 20, 30, 100, 50, 80, 20, 40, 120, 20, 100, 60, 150 };
+
+    // ---------------- NPC 名字（原创音节拼接） ----------------
+    public static string[] NameA = new string[] { "夜", "风", "云", "雪", "孤", "青", "墨", "白", "苍", "烈", "寒", "星", "落", "长", "霜", "赤", "流", "沧", "月", "铁" };
+    public static string[] NameB = new string[] { "影", "歌", "痕", "客", "羽", "川", "辰", "刃", "舟", "鸣", "尘", "岚", "笙", "野", "梧", "弦", "砚", "隼", "澜", "骁" };
+    public static string[] Guild = new string[] { "烈风", "苍穹", "夜枭", "铁血", "云起", "星河" };
+    public static string[] BankName = new string[] {
+        "赤金钱庄", "流云商号", "铁血金库", "星河银楼",
+        "灵脉古矿", "玄铁深坑", "苍穹战殿", "鸿蒙灵泉"
+    };
+    // 产出类型：0 金币 1 荣誉 2 强化石
+    public static int[] BankKind = new int[] { 0, 0, 0, 1, 2, 2, 1, 2 };
+    public static double[] BankRate = new double[] { 4500, 6200, 8800, 65, 18, 28, 110, 42 };
+    public static string City() { return Tr.T("city.name", "烽火城"); }
+
+    // ---------------- 本地化取词 ----------------
+    // 数据表：键 = 前缀.下标，中文原文作回退；字面量由 tools/tr_tables.py 生成到 LgTrData.zan 供提取
+    public static string T(string pre, string[] arr, int i) { return Tr.T(pre + "." + Convert.ToString(i), arr[i]); }
+    public static string MonBase(int k) { return LgData.T("mon", LgData.Mon, k); }
+    public static string MonName(int k) { return k % 4 == 3 ? Tr.F("mon.boss", "首领·{0}", LgData.MonBase(k)) : LgData.MonBase(k); }
+    public static string SlotShort(int s) {
+        if (s == 4 || s == 5) { return Tr.T("slot.bracer", "护腕"); }
+        if (s == 6 || s == 7) { return Tr.T("slot.ring", "戒指"); }
+        return LgData.T("slot", LgData.Slot, s);
+    }
+    // 角色名：两段音节拼接（非中日韩语言只取两段，各语言包把音节译成适合拼接的形式）
+    public static string PName(int a, int b, int c) {
+        string s = LgData.T("namea", LgData.NameA, a) + LgData.T("nameb", LgData.NameB, b);
+        if (c >= 0 && Tr.CharWrap() && Tr.Code() != "th") { s = s + LgData.T("nameb", LgData.NameB, c); }
+        return s;
+    }
+    public static string AI(string n) { return Tr.F("ai.name", "AI·{0}", n); }
+    public static bool Cjk() { string c = Tr.Code(); return c == "zh-Hans" || c == "zh-Hant" || c == "ja" || c == "ko"; }
+
+    // ---------------- 格式 ----------------
+    public static string N(double v) {
+        if (v < 0) { return "-" + LgData.N(-v); }
+        if (v < 100000) { return Convert.ToString((long)Math.Floor(v)); }
+        string c = Tr.Code();
+        if (c == "zh-Hans" || c == "zh-Hant" || c == "ja" || c == "ko") {
+            string w = c == "zh-Hans" ? "万" : (c == "ko" ? "만" : (c == "zh-Hant" ? "萬" : "万"));
+            string y = c == "zh-Hans" ? "亿" : (c == "ko" ? "억" : "億");
+            if (v < 100000000) { return LgData.Dec(v / 10000.0) + w; }
+            return LgData.Dec(v / 100000000.0) + y;
+        }
+        if (v < 1000000) { return LgData.Dec(v / 1000.0) + "K"; }
+        if (v < 1000000000) { return LgData.Dec(v / 1000000.0) + "M"; }
+        return LgData.Dec(v / 1000000000.0) + "B";
+    }
+    public static string Dec(double v) {
+        if (v >= 100) { return Convert.ToString((long)Math.Floor(v)); }
+        int t = (int)Math.Floor(v * 10);
+        return Convert.ToString(t / 10) + "." + Convert.ToString(t % 10);
+    }
+    public static string I(int v) { return Convert.ToString(v); }
+    public static string Pct(double p) { return Convert.ToString((int)Math.Round(p * 100)) + "%"; }
+    public static string Dur(double sec) {
+        int s = (int)sec;
+        if (s < 60) { return Tr.F("dur.s", "{0}秒", Convert.ToString(s)); }
+        if (s < 3600) { return Tr.F("dur.ms", "{0}分{1}秒", Convert.ToString(s / 60), Convert.ToString(s % 60)); }
+        return Tr.F("dur.hm", "{0}小时{1}分", Convert.ToString(s / 3600), Convert.ToString((s % 3600) / 60));
+    }
+    public static string Rng2(double a, double b) { return LgData.N(a) + "-" + LgData.N(b); }
+}

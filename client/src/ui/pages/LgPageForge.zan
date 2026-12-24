@@ -1,0 +1,339 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Kit;
+
+// 第四层：铁匠铺 9 大锻造矩阵（7 页签：部位强化 / 升阶融合 / 双轨洗炼 / 祝福传承 / 符文之语 / 天赋转移 / 宝石打孔）
+public partial class LgApp {
+    void PageForge() {
+        LgGame g = this.g;
+        LgUi.Header(CX + 10, CY + 8, CW - 20, Tr.F("forge.head2", "铁匠铺 · 金币 {0} · 强化石 {1} · 传说矿 {2}", LgData.N(g.gold), LgData.N(g.stones), LgData.N(g.legendOre)));
+        // 左：12 部位列表（强化绑定部位，换装永久保留）
+        for (int s = 0; s < 12; s = s + 1) {
+            double x = CX + 14; double y = CY + 46 + s * 42; double w = 238;
+            LgItem it = g.equip[s];
+            int se = g.slotEnh[s];
+            bool on = this.forgeSlot == s;
+            G.RRect(x, y, w, 38, 4, on ? 0xFF3A2A10 : 0xFF120D0A);
+            G.RStroke(x, y, w, 38, 4, on ? 0xFFFFD27A : 0xFF3A2C20, 1);
+            if (it != null) {
+                LgArt.ItemIcon(s, it.rar, it.cls, x + 22, y + 19, 0.8, this.time);
+                TL(x + 44, y + 13, it.FullName(), LgData.RarColor[it.rar], 12.5, true, w - 82);
+                TL(x + 44, y + 29, LgData.T("slot", LgData.Slot, s) + " · " + LgData.I(it.coef) + "%", LgUi.Dim, 10.5, false, w - 82);
+            } else {
+                G.TextL(x + 12, y + 19, Tr.F("forge.emptyslot", "{0}（空）", LgData.T("slot", LgData.Slot, s)), 0xFF7A6A58, 12.5, false);
+            }
+            if (se > 0) { G.TextR(x + w - 8, y + 19, "+" + LgData.I(se), 0xFFFFE07A, 12.5, true); }
+            if (Ui.Click(x, y, w, 38)) { this.forgeSlot = s; Sfx.Tick(); }
+        }
+        double x2 = CX + 260; double w2 = CW - 274;
+        string[] tabs = new string[] {
+            Tr.T("forge.enh", "部位强化"), Tr.T("forge.tab.up", "升阶融合"), Tr.T("forge.tab.ref", "双轨洗炼"),
+            Tr.T("forge.tab.bl", "祝福传承"), Tr.T("forge.tab.rune", "符文之语"), Tr.T("forge.tab.tal", "天赋转移"),
+            Tr.T("forge.tab.gem", "宝石打孔")
+        };
+        double tw = 66; double tgap = 3;
+        for (int i = 0; i < 7; i = i + 1) {
+            if (LgUi.Tab(x2 + i * (tw + tgap), CY + 46, tw, 26, tabs[i], this.forgeTab == i)) { this.forgeTab = i; Sfx.Tick(); }
+        }
+        LgUi.Inset(x2, CY + 78, w2, CH - 92);
+        // 页签 4：符文之语 · 龙珠九形态 & 传说培养 & 1#~14# 符文石（全局系统，占满右区）
+        if (this.forgeTab == 4) { this.PageForgeRune(x2, w2); return; }
+
+        LgItem fi = g.equip[this.forgeSlot];
+        if (fi == null && (this.forgeTab == 1 || this.forgeTab == 2 || this.forgeTab == 5)) {
+            G.TextC(x2 + w2 / 2, CY + 250, Tr.T("forge.noitem", "该部位没有装备"), LgUi.Dim, 16, true);
+            return;
+        }
+        double cx = x2 + 64; double cy = CY + 144;
+        double fxP = this.forgeFxT > 0 ? Ease.Clamp01(1.0 - this.forgeFxT / 0.72) : 0;
+        double iconOffX = (this.forgeFxT > 0 && this.forgeFxKind == 2) ? Math.Sin(fxP * Math.PI * 6.0) * 6.0 * (1.0 - fxP) : 0;
+        double iconScale = 1.7 + (this.forgeFxT > 0 && (this.forgeFxKind == 1 || this.forgeFxKind == 4 || this.forgeFxKind == 6) ? Math.Sin(fxP * Math.PI) * 0.24 : 0);
+        if (this.forgeTab == 3) {
+            G.Glow(cx, cy, 58, 0xFF68E898, 75);
+            LgArt.ItemIcon(0, 4, g.cls, cx + iconOffX, cy, iconScale, this.time);
+            if (this.forgeFxT > 0) { LgArt.ForgeVfx(cx, cy, this.forgeFxKind, fxP, this.forgeFxCol); }
+            TL(x2 + 120, CY + 106, Tr.F("forge.blhead", "武器祝福 · 幸运 +{0} / +7", LgData.I(g.wepLuck)), 0xFF7FE08A, 17, true, w2 - 136);
+            TL(x2 + 120, CY + 132, Tr.F("forge.bloil", "持有祝福油：{0} 瓶", LgData.N(g.oils)), 0xFFFFE07A, 13.5, true, w2 - 136);
+            WrapN(x2 + 120, CY + 154, w2 - 136, Tr.T("forge.bldesc", "喝祝福油可永久提升武器幸运（换武器自动保留），每次幸运 +1 使出手打出攻击上限的概率提高 8%。"), LgUi.Dim, 11.5, 3);
+        } else if (fi != null) {
+            G.Glow(cx, cy, 56, LgData.RarColor[fi.rar], 70);
+            LgArt.ItemIcon(fi.slot, fi.rar, fi.cls, cx + iconOffX, cy, iconScale, this.time);
+            if (this.forgeFxT > 0) { LgArt.ForgeVfx(cx, cy, this.forgeFxKind, fxP, this.forgeFxCol); }
+            int se0 = g.slotEnh[this.forgeSlot];
+            string hdr = fi.FullName() + (se0 > 0 ? "  [+" + LgData.I(se0) + "]" : "");
+            TL(x2 + 120, CY + 102, hdr, LgData.RarColor[fi.rar], 16.5, true, w2 - 136);
+            List<string> ln = new List<string>(); List<int> lc = new List<int>();
+            this.TipStats(fi, ln, lc, null);
+            int maxLn = Math.Min(ln.Count, 5);
+            for (int i = 0; i < maxLn; i = i + 1) { TL(x2 + 120, CY + 126 + i * 17, ln[i], lc[i], 12, false, w2 - 136); }
+        } else {
+            G.Glow(cx, cy, 52, LgUi.Gold, 55);
+            LgArt.SlotEmpty(cx - 30 + iconOffX, cy - 30, 60, 60);
+            if (this.forgeFxT > 0) { LgArt.ForgeVfx(cx, cy, this.forgeFxKind, fxP, this.forgeFxCol); }
+            TL(x2 + 120, CY + 108, LgData.T("slot", LgData.Slot, this.forgeSlot) + "  +" + LgData.I(g.slotEnh[this.forgeSlot]), LgUi.Gold, 17, true, w2 - 136);
+            WrapN(x2 + 120, CY + 136, w2 - 136, Tr.T("forge.slotempty", "当前部位未穿戴装备，但仍可提前强化部位；换上任意装备立即享受永久加成。"), LgUi.Dim, 11.5, 3);
+        }
+
+        double ay = CY + 234;
+        G.Rect(x2 + 14, ay - 10, w2 - 28, 1, 0x605A4228);
+        if (this.forgeTab == 0) {
+            // 模式 1：部位强化
+            int se = g.slotEnh[this.forgeSlot];
+            TL(x2 + 18, ay + 4, Tr.F("forge.enhline2", "部位强化 +{0} → +{1}（该部位装备全属性每级 +5%，换装永久保留）", LgData.I(se), LgData.I(se + 1)), LgUi.Paper, 13.5, true, w2 - 36);
+            if (se < 15 && fi != null) {
+                double em0 = 1.0 + 0.05 * se; double em1 = 1.0 + 0.05 * (se + 1);
+                double dm = Math.Floor(fi.MainMax() * em1) - Math.Floor(fi.MainMax() * em0);
+                double dd = Math.Floor(fi.DefMax() * em1) - Math.Floor(fi.DefMax() * em0);
+                double dmd = Math.Floor(fi.MdefMax() * em1) - Math.Floor(fi.MdefMax() * em0);
+                double dh = Math.Floor(fi.Hp() * em1) - Math.Floor(fi.Hp() * em0);
+                string pv = "";
+                if (dm >= 1) { pv = pv + LgData.T("clsstat", LgData.ClsStat, fi.cls) + " +" + LgData.N(dm) + "  "; }
+                if (dd >= 1) { pv = pv + Tr.T("stat.def", "防御") + " +" + LgData.N(dd) + "  "; }
+                if (dmd >= 1) { pv = pv + Tr.T("stat.mdef", "魔防") + " +" + LgData.N(dmd) + "  "; }
+                if (dh >= 1) { pv = pv + Tr.T("stat.hp", "生命") + " +" + LgData.N(dh); }
+                if (pv != "") { TL(x2 + 18, ay + 24, Tr.F("forge.next", "下一级：{0}", pv.Trim()), LgUi.Green, 12, true, w2 - 36); }
+            }
+            double effR = g.EnhEffRate(se);
+            string rateStr = se >= 7 ? Tr.F("forge.rate2", "成功率 {0}  失败会降 1 级", LgData.Pct(effR)) : Tr.F("forge.rate", "成功率 {0}  失败不掉级", LgData.Pct(effR));
+            if (g.enhFailStreak > 0) { rateStr = rateStr + " · " + Tr.F("forge.pity", "失败祝福：下次成功率 +{0}", LgData.Pct(g.EnhPityBonus())); }
+            TL(x2 + 18, ay + 44, rateStr, effR >= 0.8 ? LgUi.Green : 0xFFFFB27A, 12, true, w2 - 36);
+            TL(x2 + 18, ay + 63, Tr.F("forge.enhcost", "消耗：金币 {0} · 强化石 {1}", LgData.N(g.EnhGoldSlot(this.forgeSlot)), LgData.N(g.EnhStoneSlot(this.forgeSlot))), LgUi.Dim, 12, false, w2 - 36);
+            if (se >= 7) {
+                if (LgUi.Check(x2 + 18, ay + 78, Tr.T("forge.protect", "防降级保护（失败消耗 1 黑铁）"), this.forgeProtect)) { this.forgeProtect = !this.forgeProtect; Sfx.Tick(); }
+            }
+            double byf = ay + (se >= 7 ? 104 : 88);
+            if (LgUi.BtnC(x2 + 18, byf, 124, 38, Tr.T("forge.enhbtn", "强 化"), se < 15, 1)) {
+                int r = g.EnhanceSlot(this.forgeSlot, this.forgeProtect);
+                if (r == 1) { this.forgeFxKind = 1; this.forgeFxT = 0.72; this.forgeFxCol = LgUi.Gold; this.fx.Burst(cx, cy, 40, LgUi.Gold, 320, 3.5); this.fx.Text(cx + 60, cy - 50, Tr.F("forge.enhok", "强化成功 +{0}", LgData.I(g.slotEnh[this.forgeSlot])), LgUi.Gold, 24); Sfx.Win(); this.fx.Shake(4); }
+                else if (r == 2) { this.forgeFxKind = 3; this.forgeFxT = 0.72; this.forgeFxCol = 0xFF7AD8FF; this.fx.Burst(cx, cy, 22, LgUi.Blue, 220, 2.5); this.fx.Text(cx + 60, cy - 50, Tr.T("vfx.guarded", "黑铁护体 · 未掉级"), 0xFF9ACBFF, 20); Sfx.Tick(); }
+                else if (r == 0) { this.forgeFxKind = 2; this.forgeFxT = 0.72; this.forgeFxCol = LgUi.Red; this.fx.Text(cx + 60, cy - 50, Tr.T("forge.enhfail", "强化失败"), LgUi.Red, 22); this.fx.Shake(6); Sfx.Lose(); }
+            }
+            if (LgUi.BtnC(x2 + 150, byf, 124, 38, Tr.T("forge.enh5", "连强 ×5"), se < 15, 2)) {
+                int[] tr = new int[1];
+                int ok = g.EnhanceMultiSlot(this.forgeSlot, 5, this.forgeProtect, tr);
+                if (ok > 0) { this.forgeFxKind = 1; this.forgeFxT = 0.72; this.forgeFxCol = LgUi.Gold; this.fx.Burst(cx, cy, 42, LgUi.Gold, 300, 3.2); this.Toast(Tr.F("forge.enh5ok", "连续强化：成功 {0}/{1} 次", LgData.I(ok), LgData.I(tr[0]))); Sfx.Win(); }
+                else if (ok == 0) { this.forgeFxKind = 2; this.forgeFxT = 0.72; this.forgeFxCol = LgUi.Red; this.Toast(Tr.T("forge.enhfail", "强化失败")); Sfx.Lose(); }
+            }
+            if (LgUi.BtnC(x2 + 282, byf, 178, 38, Tr.T("forge.enhbal", "均衡强化 ×5"), true, 2)) {
+                int ok = g.EnhanceBalanced(5);
+                if (ok > 0) { this.forgeFxKind = 1; this.forgeFxT = 0.72; this.forgeFxCol = LgUi.Gold; this.fx.Burst(cx, cy, 36, LgUi.Gold, 280, 3); this.Toast(Tr.F("forge.enhbalok", "均衡强化完成：成功 {0} 次", LgData.I(ok))); Sfx.Win(); }
+                else if (ok == 0) { this.forgeFxKind = 2; this.forgeFxT = 0.72; this.forgeFxCol = LgUi.Red; this.Toast(Tr.T("forge.enhfail", "强化失败")); Sfx.Lose(); }
+            }
+        } else if (this.forgeTab == 1) {
+            // 模式 2 & 3：黑铁升阶 + 同装融合升级
+            TL(x2 + 18, ay + 4, Tr.F("forge.upline", "升阶：物品等级 {0} → {1}（保留稀有度、系数、强化）", LgData.I(fi.il), LgData.I(fi.il + 5)), LgUi.Paper, 13.5, true, w2 - 36);
+            TL(x2 + 18, ay + 24, Tr.F("forge.upcap", "上限：角色等级 + 10（当前 {0}）", LgData.I(g.level + 10)), fi.il + 5 <= g.level + 10 ? LgUi.Green : LgUi.Red, 12, false, w2 - 36);
+            TL(x2 + 18, ay + 44, Tr.F("forge.upcost", "消耗：黑铁 {0} · 金币 {1}", LgData.N(g.UpIron(fi)), LgData.N(g.UpGold(fi))), LgUi.Dim, 12, false, 290);
+            if (LgUi.BtnC(x2 + w2 - 140, ay + 34, 122, 34, Tr.T("forge.upbtn", "黑铁升阶"), fi.il + 5 <= g.level + 10, 1)) {
+                if (g.UpgradeTier(fi)) { this.forgeFxKind = 4; this.forgeFxT = 0.72; this.forgeFxCol = 0xFF68B8FF; this.fx.Burst(cx, cy, 40, LgUi.Blue, 320, 3.5); this.fx.Text(cx + 60, cy - 50, Tr.T("forge.upok", "升阶成功"), LgUi.Blue, 22); Sfx.Win(); }
+            }
+            G.Rect(x2 + 18, ay + 78, w2 - 36, 1, 0x455A4228);
+            TL(x2 + 18, ay + 94, Tr.F("forge.fusehead", "同装融合（免黑铁 · 消耗同部位副装 + 金币 {0} · 继承高系数 +2%）", LgData.N(g.FuseGold(fi))), LgUi.Gold, 12.5, true, w2 - 36);
+            List<int> cands = g.FindFuseCandidates(this.forgeSlot);
+            if (cands.Count == 0) {
+                TL(x2 + 18, ay + 124, Tr.T("forge.fusenone", "背包中暂无同部位非锁定装备可用于融合"), LgUi.Dim, 12, false, w2 - 36);
+            } else {
+                int show = Math.Min(cands.Count, 3);
+                for (int i = 0; i < show; i = i + 1) {
+                    LgItem mat = g.bag[cands[i]];
+                    double fy = ay + 112 + i * 32;
+                    G.RRect(x2 + 18, fy, w2 - 36, 28, 4, 0xFF1A130E);
+                    G.RStroke(x2 + 18, fy, w2 - 36, 28, 4, LgData.RarColor[mat.rar], 1.0);
+                    TL(x2 + 26, fy + 14, mat.FullName() + " · Lv." + LgData.I(mat.il) + " · " + LgData.I(mat.coef) + "%", LgData.RarColor[mat.rar], 11.5, true, w2 - 140);
+                    if (LgUi.BtnC(x2 + w2 - 104, fy + 3, 80, 22, Tr.T("forge.fusebtn", "融合"), fi.il + 5 <= g.level + 10, 2)) {
+                        if (g.FuseItem(this.forgeSlot, cands[i])) { this.forgeFxKind = 4; this.forgeFxT = 0.72; this.forgeFxCol = LgUi.Green; this.fx.Burst(cx, cy, 36, LgUi.Green, 280, 3.2); Sfx.Win(); break; }
+                    }
+                }
+            }
+        } else if (this.forgeTab == 2) {
+            // 模式 4 & 5：双轨洗炼（金币赌博洗炼 + 元宝保底洗炼）
+            TL(x2 + 18, ay + 6, Tr.F("forge.refline", "洗炼：重新随机系数（70%~160%），当前 {0}", LgData.I(fi.coef) + "%"), LgUi.Paper, 14, true, w2 - 36);
+            TL(x2 + 18, ay + 30, Tr.T("forge.refnote", "金币洗炼可能波动；元宝保底洗炼确保系数只升不降（上限 160%）。"), LgUi.Dim, 12, false, w2 - 36);
+            // 左轨：金币洗炼
+            G.RRect(x2 + 18, ay + 54, 214, 120, 5, 0xFF1A130E);
+            G.RStroke(x2 + 18, ay + 54, 214, 120, 5, 0xFF6A5032, 1.1);
+            TL(x2 + 28, ay + 74, Tr.T("forge.refgoldt", "金币赌博洗炼"), 0xFFFFD04A, 13.5, true, 194);
+            TL(x2 + 28, ay + 96, Tr.F("forge.refcost", "消耗：金币 {0}", LgData.N(g.RefineGold(fi))), LgUi.Dim, 12, false, 194);
+            if (LgUi.BtnC(x2 + 28, ay + 124, 194, 38, Tr.T("forge.refbtn", "金币洗炼"), true, 1)) {
+                int d = g.Refine(fi);
+                if (d != -999) {
+                    this.forgeFxKind = 5; this.forgeFxT = 0.72; this.forgeFxCol = d > 0 ? LgUi.Green : (d < 0 ? LgUi.Red : LgUi.Gold);
+                    this.fx.Burst(cx, cy, d > 0 ? 32 : 16, this.forgeFxCol, 240, 2.8);
+                    this.fx.Text(cx + 60, cy - 50, d > 0 ? Tr.F("item.coef", "系数 {0}", "+" + LgData.I(d) + "%") : (d < 0 ? Tr.F("item.coef", "系数 {0}", LgData.I(d) + "%") : Tr.T("forge.refsame", "系数不变")), this.forgeFxCol, 22);
+                    if (d > 0) { Sfx.Win(); } else { Sfx.Tick(); }
+                }
+            }
+            // 右轨：元宝保底洗炼
+            G.RRect(x2 + 244, ay + 54, 218, 120, 5, 0xFF20141C);
+            G.RStroke(x2 + 244, ay + 54, 218, 120, 5, 0xFFFF8AC0, 1.2);
+            TL(x2 + 254, ay + 74, Tr.T("forge.refsafet", "元宝保底洗炼（必不降）"), 0xFFFF8AC0, 13.5, true, 198);
+            TL(x2 + 254, ay + 96, Tr.F("forge.refsafe", "消耗：元宝 {0}", LgData.N(g.RefineSafeIngot(fi))), LgUi.Dim, 12, false, 198);
+            if (LgUi.BtnC(x2 + 254, ay + 124, 198, 38, Tr.T("forge.refsafebtn", "保底洗炼"), fi.coef < 160 && g.ingot >= g.RefineSafeIngot(fi), 2)) {
+                int d = g.RefineSafe(fi);
+                if (d != -999) {
+                    this.forgeFxKind = 5; this.forgeFxT = 0.72; this.forgeFxCol = LgUi.Green;
+                    this.fx.Burst(cx, cy, 34, LgUi.Green, 260, 3.0);
+                    this.fx.Text(cx + 60, cy - 50, Tr.F("item.coef", "系数 {0}", "+" + LgData.I(d) + "%"), LgUi.Green, 22);
+                    Sfx.Win();
+                }
+            }
+        } else if (this.forgeTab == 3) {
+            // 模式 6：祝福油 + 5 瓶 100% 幸运传承
+            TL(x2 + 18, ay + 6, g.wepLuck < 7 ? Tr.F("forge.blline", "祝福幸运 +{0} → +{1}（失败不降级）", LgData.I(g.wepLuck), LgData.I(g.wepLuck + 1)) : Tr.T("toast.luckmax", "武器幸运已达上限 +7"), LgUi.Paper, 14.5, true, w2 - 36);
+            TL(x2 + 18, ay + 30, g.wepLuck < 7 ? Tr.F("forge.blrate2", "单瓶成功率 {0} · 需幸运+3起，25瓶+20万金 = 100% 必成", LgData.Pct(g.BlessRate(g.wepLuck))) : Tr.T("forge.blfull", "已达满级幸运，大幅提升上限爆发概率！"), LgUi.Green, 12, true, w2 - 36);
+            TL(x2 + 18, ay + 52, Tr.T("forge.blsrc", "来源：击败地图首领、首领巢穴掉落，或直接金币购入"), LgUi.Dim, 12, false, w2 - 36);
+            if (LgUi.BtnC(x2 + 18, ay + 78, 140, 38, Tr.T("forge.blbtn", "饮用祝福油"), g.wepLuck < 7 && g.oils >= 1, 1)) {
+                int r = g.BlessWeapon();
+                if (r == 1) { this.forgeFxKind = 6; this.forgeFxT = 0.72; this.forgeFxCol = 0xFF7FE08A; this.fx.Burst(cx, cy, 40, 0xFF7FE08A, 300, 3.5); this.fx.Text(cx + 60, cy - 50, Tr.F("forge.blok", "幸运 +{0}！", LgData.I(g.wepLuck)), 0xFF7FE08A, 24); Sfx.Win(); }
+                else if (r == 0) { this.forgeFxKind = 5; this.forgeFxT = 0.55; this.forgeFxCol = LgUi.Dim; this.fx.Text(cx + 60, cy - 50, Tr.T("forge.blno", "祝福无效"), LgUi.Dim, 20); Sfx.Tick(); }
+            }
+            if (LgUi.BtnC(x2 + 166, ay + 78, 146, 38, Tr.T("forge.superbl", "幸运传承（必成）"), g.wepLuck >= 3 && g.wepLuck < 7 && g.oils >= 25 && g.gold >= 200000, 2)) {
+                if (g.SuperBlessWeapon()) { this.forgeFxKind = 6; this.forgeFxT = 0.72; this.forgeFxCol = LgUi.Gold; this.fx.Burst(cx, cy, 46, LgUi.Gold, 320, 3.5); Sfx.Win(); }
+            }
+            if (LgUi.Btn(x2 + 320, ay + 78, 140, 38, Tr.T("forge.buyoil", "购油（8000金）"), g.gold >= 8000)) { if (g.BuyOil()) { Sfx.Coin(); } }
+        } else if (this.forgeTab == 5) {
+            // 模式 8：天赋转移
+            string curT = fi.talent > 0 ? LgData.T("talent", LgData.ItemTalent, fi.talent) : Tr.T("ui.none", "无");
+            TL(x2 + 18, ay + 6, Tr.F("forge.talcur", "当前装备天赋：{0}", curT), fi.talent > 0 ? 0xFFFFB27A : LgUi.Dim, 14, true, w2 - 36);
+            TL(x2 + 18, ay + 28, Tr.T("forge.talcost", "销毁背包带天赋副装，无损转移至当前装备（消耗传说矿 3 + 金币 8000）"), LgUi.Dim, 11.5, false, w2 - 36);
+            List<int> tc = g.FindTalentCandidates();
+            if (tc.Count == 0) {
+                TL(x2 + 18, ay + 66, Tr.T("forge.talnone", "背包中暂无携带天赋词条的非锁定装备（精良以上掉落随机附带天赋）"), LgUi.Dim, 12, false, w2 - 36);
+            } else {
+                int show = Math.Min(tc.Count, 4);
+                for (int i = 0; i < show; i = i + 1) {
+                    LgItem mat = g.bag[tc[i]];
+                    double fy = ay + 52 + i * 36;
+                    G.RRect(x2 + 18, fy, w2 - 36, 31, 4, 0xFF1A130E);
+                    G.RStroke(x2 + 18, fy, w2 - 36, 31, 4, 0xFFFFB27A, 1.0);
+                    TL(x2 + 26, fy + 15, mat.Name() + " · " + LgData.T("talent", LgData.ItemTalent, mat.talent), 0xFFFFE09A, 11.5, true, w2 - 140);
+                    if (LgUi.BtnC(x2 + w2 - 104, fy + 4, 80, 23, Tr.T("forge.talbtn", "转移"), g.legendOre >= 3 && g.gold >= 8000, 1)) {
+                        if (g.TransferTalent(this.forgeSlot, tc[i])) { this.forgeFxKind = 6; this.forgeFxT = 0.72; this.forgeFxCol = 0xFFFFB27A; this.fx.Burst(cx, cy, 36, 0xFFFFB27A, 280, 3.2); Sfx.Win(); break; }
+                    }
+                }
+            }
+        } else {
+            // 模式 9：宝石打孔快捷入口（当前部位 5 孔状态 + 跳转 40 孔镶嵌页）
+            int gp = 0;
+            for (int p = 0; p < LgData.GemParts; p = p + 1) {
+                if (LgData.GemPartSlot[p] == this.forgeSlot) { gp = p; break; }
+            }
+            int openCnt = g.OpenSocketCount(gp);
+            TL(x2 + 18, ay + 6, Tr.F("forge.gemhead", "{0} · 已开孔 {1} / 5", LgData.SlotShort(LgData.GemPartSlot[gp]), LgData.I(openCnt)), 0xFF58E8D0, 14.5, true, w2 - 36);
+            for (int k = 0; k < 5; k = k + 1) {
+                double sx = x2 + 18 + k * 88; double sy = ay + 34;
+                int idx = g.SocketIdx(gp, k);
+                bool isOpen = g.gemSocketOpen[idx];
+                int glv = g.gemSocketLv[idx];
+                int gt = g.gemSocketType[idx];
+                G.RRect(sx, sy, 82, 82, 5, isOpen ? 0xFF1C1610 : 0xFF120C0A);
+                G.RStroke(sx, sy, 82, 82, 5, isOpen ? 0xFF58E8D0 : 0xFF4A3828, 1.2);
+                if (!isOpen) {
+                    TC(sx + 41, sy + 20, Tr.T("forge.gemlock", "未开孔"), LgUi.Dim, 10.5, true, 74);
+                    TC(sx + 41, sy + 38, LgData.I(g.SocketOpenIron(k)) + "铁/" + LgData.N(g.SocketOpenGold(k)), LgUi.Gold, 9.5, false, 74);
+                    bool canP = k > 0 && g.gemSocketOpen[idx - 1] && g.iron >= g.SocketOpenIron(k) && g.gold >= g.SocketOpenGold(k);
+                    if (LgUi.BtnC(sx + 9, sy + 54, 64, 22, Tr.T("gem.punch", "打孔"), canP, 1)) {
+                        if (g.UnlockGemSocket(gp, k)) { this.fx.Burst(sx + 41, sy + 41, 22, 0xFF58E8D0, 200, 2.5); Sfx.Win(); }
+                    }
+                } else if (glv <= 0 || gt < 0) {
+                    TC(sx + 41, sy + 41, Tr.T("gem.empty", "可镶嵌"), LgUi.Green, 12, true, 74);
+                } else {
+                    LgArt.GemIcon(gt, sx + 41, sy + 32, 16);
+                    TC(sx + 41, sy + 64, "Lv." + LgData.I(glv), LgData.GemColor[gt], 11.5, true, 74);
+                }
+            }
+            if (LgUi.BtnC(x2 + 18, ay + 132, 220, 38, Tr.T("forge.gogem", "前往 40 孔宝石镶嵌与天书页"), true, 2)) {
+                this.gemPartSel = gp; this.gemPageTab = 0; this.Go(16); Sfx.Tick();
+            }
+        }
+
+        // 全身强化共鸣 + 品质套装共鸣卡片（底部固定）
+        double ry = CY + CH - 102;
+        G.RRect(x2 + 16, ry, w2 - 32, 82, 5, 0xB818100A);
+        G.RStroke(x2 + 16, ry, w2 - 32, 82, 5, g.ResTier() > 0 || g.EquipSetMinRar() >= 2 ? 0xFFC89A42 : 0xFF4A3828, 1.2);
+        int tot = g.TotalEnh(); int nxt = g.ResNext();
+        TL(x2 + 26, ry + 16, Tr.F("forge.reshead", "全身强化共鸣 · {0} 阶（总强化 +{1} / +{2}）", LgData.I(g.ResTier()), LgData.I(tot), LgData.I(nxt)), g.ResTier() > 0 ? LgUi.Gold : LgUi.Paper, 12.5, true, w2 - 52);
+        TL(x2 + 26, ry + 34, Tr.F("forge.resval", "当前加成：主属性/生命 +{0} · 暴击 +{1}", LgData.Pct(g.ResAtkMul()), LgData.Pct(g.ResCrit())), g.ResTier() > 0 ? LgUi.Green : LgUi.Dim, 11.5, false, w2 - 52);
+        int sr = g.EquipSetMinRar();
+        string setTxt = sr >= 2 ? Tr.F("forge.seton", "全身{0}套装共鸣：全属性 +{1} · 暴击 +{2}", LgData.T("rar", LgData.Rar, sr), LgData.Pct(g.EquipSetAtkBonus()), LgData.Pct(g.EquipSetCritBonus())) : Tr.T("forge.setoff", "品质套装：穿戴 ≥10 件精良以上装备触发全属性共鸣");
+        TL(x2 + 26, ry + 52, setTxt, sr >= 2 ? LgData.RarColor[sr] : LgUi.Dim, 11.5, sr >= 2, w2 - 52);
+        LgUi.Bar(x2 + 26, ry + 66, w2 - 52, 8, Math.Min(1.0, (double)tot / Math.Max(1, nxt)), 0xFF8A5A18, 0xFFFFD86A);
+    }
+
+    // 铁匠铺页签 4：符文之语 · 龙珠九形态 & 灵石喂养 & 传说培养 & 1#~14# 符文石
+    void PageForgeRune(double x2, double w2) {
+        LgGame g = this.g;
+        // 卡 1：龙珠九形态进化
+        double y1 = CY + 84;
+        G.RRect(x2 + 12, y1, w2 - 24, 112, 5, 0xFF1A120C);
+        G.RStroke(x2 + 12, y1, w2 - 24, 112, 5, 0xFFFFB04A, 1.3);
+        string fn = LgData.T("dform", LgData.DragonForm, g.dragonForm);
+        TL(x2 + 22, y1 + 16, Tr.F("forge.dhead", "符文之语 · 龙珠「{0}」（{1}/9 形态）", fn, LgData.I(g.dragonForm)), 0xFFFFD04A, 14, true, w2 - 44);
+        TL(x2 + 22, y1 + 36, Tr.F("forge.dbon", "当前加成：主属性 +{0} · 生命 +{1} · 暴击 +{2}", LgData.Pct(g.dragonForm * 0.035), LgData.Pct(g.dragonForm * 0.035), LgData.Pct(g.dragonForm * 0.008)), LgUi.Green, 11.5, true, w2 - 44);
+        if (g.dragonForm < 9) {
+            int r0 = g.DragonRuneStart();
+            int reqRb = g.DragonReqRb();
+            string rSeq = LgData.T("rune", LgData.RuneName, r0) + " + " + LgData.T("rune", LgData.RuneName, r0 + 1) + " + " + LgData.T("rune", LgData.RuneName, r0 + 2);
+            TL(x2 + 22, y1 + 56, Tr.F("forge.drec", "进化配方：{0}", rSeq) + (reqRb > 0 ? " · " + Tr.F("forge.drb", "需 {0} 转", LgData.I(reqRb)) : ""), g.rb >= reqRb ? 0xFF8AD8FF : LgUi.Red, 11.5, true, w2 - 190);
+            TL(x2 + 22, y1 + 76, Tr.F("forge.dcost", "消耗：传说矿 {0}（现有 {1}）· 金币 {2}", LgData.I(g.DragonOreCost()), LgData.N(g.legendOre), LgData.N(g.DragonGoldCost())), LgUi.Dim, 11.5, false, w2 - 190);
+            if (LgUi.BtnC(x2 + w2 - 166, y1 + 60, 144, 34, Tr.T("forge.devolve", "催动龙珠进化"), g.CanEvolveDragon(), 1)) {
+                if (g.EvolveDragon()) { this.fx.Burst(x2 + w2 / 2, y1 + 56, 42, LgUi.Gold, 300, 3.5); Sfx.Win(); }
+            }
+        } else {
+            TL(x2 + 22, y1 + 66, Tr.T("forge.dmax", "龙珠已达至高「祖龙」形态！"), LgUi.Gold, 13.5, true, w2 - 44);
+        }
+
+        // 卡 2：龙珠灵石喂养（4 属性 × 小/中/大灵石）
+        double y1b = y1 + 118;
+        G.RRect(x2 + 12, y1b, w2 - 24, 90, 5, 0xFF1A120C);
+        G.RStroke(x2 + 12, y1b, w2 - 24, 90, 5, 0xFF58B8D8, 1.1);
+        TL(x2 + 22, y1b + 14, Tr.F("forge.dfeedh", "龙珠灵石喂养 · 小灵石 {0} · 中灵石 {1} · 大灵石 {2}", LgData.I(g.spiritStoneS), LgData.I(g.spiritStoneM), LgData.I(g.spiritStoneL)), 0xFF7AD8FF, 12, true, w2 - 44);
+        int dCap = g.DragonAttrCap();
+        double cw2 = (w2 - 48) / 2.0;
+        for (int a = 0; a < 4; a = a + 1) {
+            double ax2 = x2 + 20 + (a % 2) * (cw2 + 8);
+            double ay2 = y1b + 26 + (a / 2) * 30;
+            int cur = g.dragonAttr[a];
+            G.RRect(ax2, ay2, cw2, 26, 4, 0xFF140E0A);
+            TL(ax2 + 8, ay2 + 13, LgData.T("dattr", LgData.DragonAttrName, a) + " " + LgData.I(cur) + "/" + LgData.I(dCap), cur >= dCap ? LgUi.Gold : LgUi.Paper, 11.5, true, cw2 - 96);
+            if (LgUi.Btn(ax2 + cw2 - 84, ay2 + 2, 25, 22, Tr.T("forge.sp0", "小"), cur < dCap && g.spiritStoneS > 0)) { if (g.FeedDragonAttr(a, 0)) { Sfx.Coin(); } }
+            if (LgUi.Btn(ax2 + cw2 - 56, ay2 + 2, 25, 22, Tr.T("forge.sp1", "中"), cur < dCap && g.spiritStoneM > 0)) { if (g.FeedDragonAttr(a, 1)) { Sfx.Coin(); } }
+            if (LgUi.Btn(ax2 + cw2 - 28, ay2 + 2, 25, 22, Tr.T("forge.sp2", "大"), cur < dCap && g.spiritStoneL > 0)) { if (g.FeedDragonAttr(a, 2)) { Sfx.Win(); } }
+        }
+
+        // 卡 3：传说培养
+        double y2 = y1b + 96;
+        G.RRect(x2 + 12, y2, w2 - 24, 72, 5, 0xFF1A120C);
+        G.RStroke(x2 + 12, y2, w2 - 24, 72, 5, 0xFF7A5A32, 1.1);
+        TL(x2 + 22, y2 + 16, Tr.F("forge.chead", "传说培养 · Lv.{0} / {1}（上限 = 角色等级 / 5）", LgData.I(g.legendCultLv), LgData.I(g.LegendCultCap())), 0xFFFFB27A, 13, true, w2 - 44);
+        TL(x2 + 22, y2 + 36, Tr.F("forge.cbon", "永久加成：主属性 +{0} · 生命 +{1}", LgData.N(g.legendCultLv * 6), LgData.N(g.legendCultLv * 45)), LgUi.Green, 11.5, true, 290);
+        TL(x2 + 22, y2 + 54, Tr.F("forge.ccost", "消耗：传说矿 {0} · 金币 {1}", LgData.I(g.LegendCultOre()), LgData.N(g.LegendCultGold())), LgUi.Dim, 11.5, false, 290);
+        if (LgUi.BtnC(x2 + w2 - 156, y2 + 26, 132, 34, Tr.T("forge.cbtn", "传说培养"), g.legendCultLv < g.LegendCultCap() && g.legendOre >= g.LegendCultOre() && g.gold >= g.LegendCultGold(), 2)) {
+            if (g.CultivateLegend()) { this.fx.Burst(x2 + w2 - 90, y2 + 42, 26, 0xFFFFB27A, 220, 2.8); Sfx.Mult(); }
+        }
+
+        // 卡 4：1#~14# 符文石库（2 行 × 7 列，点击 3 合 1）
+        double y3 = y2 + 78;
+        G.RRect(x2 + 12, y3, w2 - 24, CY + CH - y3 - 18, 5, 0xFF140E0A);
+        G.RStroke(x2 + 12, y3, w2 - 24, CY + CH - y3 - 18, 5, 0xFF5A4228, 1.0);
+        TL(x2 + 22, y3 + 18, Tr.T("forge.rhead", "1#~14# 符文石库（点击 ≥3 枚符文可 3 合 1 升阶）"), LgUi.Gold, 12.5, true, w2 - 150);
+        if (LgUi.BtnC(x2 + w2 - 122, y3 + 6, 98, 22, Tr.T("forge.rmergeall", "一键合成"), true, 2)) {
+            int n = g.MergeAllRunes();
+            if (n > 0) { this.Toast(Tr.F("forge.rmergeok", "成功合成 {0} 枚高阶符文", LgData.I(n))); Sfx.Win(); }
+        }
+        for (int i = 0; i < 14; i = i + 1) {
+            double rx = x2 + 22 + (i % 7) * 63;
+            double ry2 = y3 + 36 + (i / 7) * 76;
+            bool canM = i < 13 && g.runes[i] >= 3;
+            G.RRect(rx, ry2, 58, 70, 4, canM ? 0xFF2E2212 : 0xFF18120E);
+            G.RStroke(rx, ry2, 58, 70, 4, canM ? LgUi.Gold : (g.runes[i] > 0 ? 0xFF7A6242 : 0xFF3A2C20), canM ? 1.5 : 1.0);
+            TC(rx + 29, ry2 + 16, "#" + LgData.I(i + 1), g.runes[i] > 0 ? 0xFFFFD878 : LgUi.Dim, 11, true, 52);
+            TC(rx + 29, ry2 + 34, LgData.T("rune", LgData.RuneName, i), g.runes[i] > 0 ? LgUi.Paper : 0xFF5A4E44, 10, false, 52);
+            TC(rx + 29, ry2 + 54, "×" + LgData.I(g.runes[i]), canM ? LgUi.Green : (g.runes[i] > 0 ? LgUi.Gold : 0xFF5A4E44), 11.5, true, 52);
+            if (canM && Ui.Click(rx, ry2, 58, 70)) {
+                if (g.MergeRune(i)) { this.fx.Burst(rx + 29, ry2 + 35, 16, LgUi.Gold, 160, 2.2); Sfx.Coin(); }
+            }
+        }
+    }
+}

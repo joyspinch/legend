@@ -1,0 +1,232 @@
+using System;
+using System.Collections.Generic;
+using Kit;
+
+// 第三层：职业技能突破/符文分支 + 五行修炼（离线时间池）+ 爵位系统 + 圣灵图谱 + 神兵图鉴木桶原理 + 称谓天梯
+public partial class LgGame {
+    // ---------------- 职业技能：突破上限 / 二选一符文分支 / 三态施法策略 ----------------
+    public int SkillCap(int k) {
+        if (k < 0 || k >= LgData.SkillCount) { return 10; }
+        return (this.skillBreak[k] + 1) * 10;
+    }
+    public void CycleSkillMode(int k) {
+        if (k < 0 || k >= LgData.SkillCount || !this.SkillOpen(k)) { return; }
+        if (this.skillLv[k] <= 0) { this.skillLv[k] = 1; }
+        this.skillMode[k] = (this.skillMode[k] + 1) % 3;
+        this.skillOn[k] = this.skillMode[k] != 2;
+        this.dirty = true;
+    }
+    public bool CanBreakSkill(int k) {
+        if (k < 0 || k >= LgData.SkillCount || !this.SkillOpen(k)) { return false; }
+        if (this.skillBreak[k] >= 3) { return false; }
+        return this.skillLv[k] >= this.SkillCap(k);
+    }
+    public int SkillBreakPills(int k) { return 1 + this.skillBreak[k] * 2; }
+    public double SkillBreakGold(int k) { return Math.Floor(6000 * Math.Pow(2.4, this.skillBreak[k])); }
+    public bool BreakSkill(int k) {
+        if (!this.CanBreakSkill(k)) { return false; }
+        int pc = this.SkillBreakPills(k); double gc = this.SkillBreakGold(k);
+        if (this.breakPills < pc) { this.Toast(Tr.T("toast.nopill", "破境丹不足")); return false; }
+        if (this.gold < gc) { this.Toast(Tr.T("toast.nogold", "金币不足")); return false; }
+        this.breakPills = this.breakPills - pc; this.gold = this.gold - gc;
+        this.skillBreak[k] = this.skillBreak[k] + 1;
+        if (this.skillRune[k] == 0) { this.skillRune[k] = 1; }
+        this.dirty = true; this.needImmediateSave = true;
+        this.Toast(Tr.F("skill.breakok", "技能突破成功！上限提升至 {0} 级，已解锁符文分支", LgData.I(this.SkillCap(k))));
+        return true;
+    }
+    public void GrantRebirthSkillBreak() {
+        for (int k = 0; k < LgData.SkillCount; k = k + 1) {
+            if (this.SkillOpen(k) && this.skillBreak[k] < 3) {
+                this.skillBreak[k] = this.skillBreak[k] + 1;
+                if (this.skillRune[k] == 0) { this.skillRune[k] = 1; }
+            }
+        }
+    }
+    public void SetSkillRune(int k, int branch) {
+        if (k < 0 || k >= LgData.SkillCount || this.skillBreak[k] < 1) { return; }
+        if (branch != 1 && branch != 2) { return; }
+        this.skillRune[k] = branch;
+        this.dirty = true;
+    }
+    // 技能符文威力/冷却修正
+    public double SkillPowerMul(int k) {
+        if (k < 0 || k >= LgData.SkillCount || this.skillBreak[k] < 1) { return 1.0; }
+        int sid = this.cls * LgData.SkillCount + k;
+        int br = this.skillRune[k];
+        if (br == 1 && (sid == 0 || sid == 4 || sid == 8 || sid == 12 || sid == 16 || sid == 17 || sid == 20 || sid == 22)) { return 1.18; }
+        if (br == 2 && (sid == 9 || sid == 10 || sid == 18)) { return 1.18; }
+        return 1.0;
+    }
+    public double SkillCdMul(int k) {
+        if (k < 0 || k >= LgData.SkillCount || this.skillBreak[k] < 1) { return 1.0; }
+        int sid = this.cls * LgData.SkillCount + k;
+        int br = this.skillRune[k];
+        if (br == 1 && (sid == 1 || sid == 9 || sid == 10 || sid == 21)) { return 0.80; }
+        if (br == 2 && (sid == 4 || sid == 12 || sid == 15 || sid == 20)) { return 0.80; }
+        return 1.0;
+    }
+
+    // ---------------- 五行修炼（金/木/水/火/土 · 离线时间池自动修炼） ----------------
+    public double WuxingDustCost(int e) { return 5 + this.wuxingLv[e] * 4; }
+    public double WuxingTimeCost(int e) { return 120 + this.wuxingLv[e] * 90; }
+    public double WuxingVal(int e) {
+        int lv = this.wuxingLv[e];
+        if (e == 3) { return lv * 0.010; }
+        return lv * 0.012;
+    }
+    public bool WuxingUp(int e) {
+        if (e < 0 || e >= 5 || this.wuxingLv[e] >= 50) { return false; }
+        double dc = this.WuxingDustCost(e); double tc = this.WuxingTimeCost(e);
+        if (this.wuxingDust < dc) { this.Toast(Tr.T("wx.nodust", "五行碎片不足（分解带天赋装备或击败首领获取）")); return false; }
+        if (this.wuxingPoolSec < tc) { this.Toast(Tr.T("wx.notime", "修炼时间池不足（在线与离线挂机自动累积）")); return false; }
+        this.wuxingDust = this.wuxingDust - dc;
+        this.wuxingPoolSec = this.wuxingPoolSec - tc;
+        this.wuxingLv[e] = this.wuxingLv[e] + 1;
+        this.dirty = true;
+        return true;
+    }
+    public bool CanAnyWuxingUp() {
+        for (int e = 0; e < 5; e = e + 1) {
+            if (this.wuxingLv[e] < 50 && this.wuxingDust >= this.WuxingDustCost(e) && this.wuxingPoolSec >= this.WuxingTimeCost(e)) { return true; }
+        }
+        return false;
+    }
+
+    // ---------------- 爵位系统（平民→亲王，高阶伯爵/侯爵/国公/亲王限量席位竞争） ----------------
+    public double NpcNoblePts(int i) {
+        double d = Math.Max(1.0, this.playTime / 86400.0 + (double)(this.day % 365) * 0.05);
+        return Math.Floor(this.npcs[i].q * this.npcs[i].q * 180.0 * Math.Pow(d, 1.15));
+    }
+    public int NobleRankPos() {
+        int pos = 1;
+        for (int i = 0; i < this.npcs.Count; i = i + 1) {
+            if (this.NpcNoblePts(i) > this.noblePts) { pos = pos + 1; }
+        }
+        return pos;
+    }
+    public int NobleRank() {
+        int r = 0;
+        int pos = this.NobleRankPos();
+        for (int i = 1; i < LgData.NobleNeed.Length; i = i + 1) {
+            if (this.noblePts >= LgData.NobleNeed[i] && pos <= LgData.NobleSeatLimit[i]) { r = i; }
+        }
+        return r;
+    }
+    public double NobleNextNeed() {
+        int r = this.NobleRank();
+        return r + 1 < LgData.NobleNeed.Length ? LgData.NobleNeed[r + 1] : LgData.NobleNeed[LgData.NobleNeed.Length - 1];
+    }
+    public bool DonateNobleGold() {
+        if (this.gold < 10000) { this.Toast(Tr.T("toast.nogold", "金币不足")); return false; }
+        this.gold = this.gold - 10000;
+        this.noblePts = this.noblePts + 200;
+        this.dirty = true;
+        return true;
+    }
+    public bool DonateNobleGoldBig() {
+        if (this.gold < 1000000) { this.Toast(Tr.T("toast.nogold", "金币不足")); return false; }
+        this.gold = this.gold - 1000000;
+        this.noblePts = this.noblePts + 2000;
+        this.dirty = true;
+        return true;
+    }
+    public bool DonateNobleIngot() {
+        if (this.ingot < 50) { this.Toast(Tr.T("toast.noingot", "元宝不足")); return false; }
+        this.ingot = this.ingot - 50;
+        this.noblePts = this.noblePts + 800;
+        this.dirty = true;
+        return true;
+    }
+
+    // ---------------- 圣灵图谱（翻倍卡池，受转生阶放大） ----------------
+    public double AtlasCost(int i) { return Math.Floor(60 * Math.Pow(1.75, this.atlasLv[i])); }
+    public double AtlasAtkBonus() {
+        double s = 0;
+        double rm = 1.0 + this.rb * 0.10;
+        for (int i = 0; i < 8; i = i + 1) { if (this.atlasLv[i] > 0) { s = s + (4 + i * 2.5) * Math.Pow(1.16, this.atlasLv[i] - 1) * rm; } }
+        return Math.Floor(s);
+    }
+    public double AtlasHpBonus() {
+        double s = 0;
+        double rm = 1.0 + this.rb * 0.10;
+        for (int i = 0; i < 8; i = i + 1) { if (this.atlasLv[i] > 0) { s = s + (35 + i * 20) * Math.Pow(1.16, this.atlasLv[i] - 1) * rm; } }
+        return Math.Floor(s);
+    }
+    public bool AtlasUp(int i) {
+        if (i < 0 || i >= 8 || this.atlasLv[i] >= 10) { return false; }
+        double c = this.AtlasCost(i);
+        if (this.atlasPts < c) { this.Toast(Tr.T("atlas.nopts", "图谱积分不足（挑战无尽回廊与首领获取）")); return false; }
+        this.atlasPts = this.atlasPts - c;
+        this.atlasLv[i] = this.atlasLv[i] + 1;
+        this.dirty = true;
+        return true;
+    }
+
+    // ---------------- 神兵图鉴木桶原理（提交背包装备替换更高系数/品质） ----------------
+    public int CodexBarrelTierRar(int t) {
+        int[] slots = new int[] { 0, 1, 2, 3, 4, 6, 8, 9, 10, 11 };
+        int mn = 99;
+        for (int i = 0; i < slots.Length; i = i + 1) {
+            int idx = slots[i] * 10 + t;
+            if (!this.codex[idx]) { return -1; }
+            int r = this.codexRar[idx];
+            if (r < mn) { mn = r; }
+        }
+        return mn == 99 ? -1 : mn;
+    }
+    public double CodexBarrelBonus() {
+        double b = 0;
+        for (int t = 0; t < 10; t = t + 1) {
+            int r = this.CodexBarrelTierRar(t);
+            if (r >= 0) { b = b + 0.015 * (r + 1); }
+        }
+        return b;
+    }
+    public int CodexUpgradeCount() {
+        int n = 0;
+        for (int i = 0; i < this.bag.Count; i = i + 1) {
+            LgItem it = this.bag[i];
+            if (it.locked || this.IsUpgrade(it)) { continue; }
+            int idx = LgItem.BagSlot(it.slot) * 10 + LgData.TierOf(it.il);
+            if (idx < 0 || idx >= 120) { continue; }
+            if (!this.codex[idx] || it.rar > this.codexRar[idx] || (it.rar == this.codexRar[idx] && it.coef > this.codexCoef[idx])) { n = n + 1; }
+        }
+        return n;
+    }
+    public int SubmitBagToCodex() {
+        int n = 0;
+        for (int i = this.bag.Count - 1; i >= 0; i = i - 1) {
+            LgItem it = this.bag[i];
+            if (it.locked || this.IsUpgrade(it)) { continue; }
+            int idx = LgItem.BagSlot(it.slot) * 10 + LgData.TierOf(it.il);
+            if (idx < 0 || idx >= 120) { continue; }
+            bool better = !this.codex[idx] || it.rar > this.codexRar[idx] || (it.rar == this.codexRar[idx] && it.coef > this.codexCoef[idx]);
+            if (better) {
+                this.codex[idx] = true;
+                this.codexRar[idx] = it.rar;
+                this.codexCoef[idx] = it.coef;
+                this.bag.RemoveAt(i);
+                n = n + 1;
+            }
+        }
+        if (n > 0) { this.dirty = true; this.Toast(Tr.F("codex.subok", "已收录替换 {0} 件更高品质/系数神兵进入图鉴", LgData.I(n))); }
+        else { this.Toast(Tr.T("codex.subnone", "背包中暂无可提升图鉴品质/系数的非锁定装备")); }
+        return n;
+    }
+
+    // ---------------- 称谓超长天梯（20 阶修真称谓，声望 + 金币升级） ----------------
+    public double RankTitleHonorCost() { return Math.Floor(20 * Math.Pow(1.42, this.rankTitleLv)); }
+    public double RankTitleGoldCost() { return Math.Floor(1500 * Math.Pow(1.48, this.rankTitleLv)); }
+    public bool UpgradeRankTitle() {
+        if (this.rankTitleLv >= LgData.RankTitle.Length - 1) { return false; }
+        double hc = this.RankTitleHonorCost(); double gc = this.RankTitleGoldCost();
+        if (this.honor < hc) { this.Toast(Tr.T("rtitle.nohon", "声望/荣誉不足（竞技场、押运、多维回收获取）")); return false; }
+        if (this.gold < gc) { this.Toast(Tr.T("toast.nogold", "金币不足")); return false; }
+        this.honor = this.honor - hc; this.gold = this.gold - gc;
+        this.rankTitleLv = this.rankTitleLv + 1;
+        this.dirty = true; this.needImmediateSave = true;
+        this.Toast(Tr.F("rtitle.ok", "称谓晋升：「{0}」！全属性永久提升", LgData.T("rtitle", LgData.RankTitle, this.rankTitleLv)));
+        return true;
+    }
+}
