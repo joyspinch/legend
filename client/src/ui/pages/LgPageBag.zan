@@ -27,6 +27,53 @@ public partial class LgApp {
                 if (g.slotEnh[s] > 0) { G.TextR(cx + 19, cy + 13, "+" + LgData.I(g.slotEnh[s]), 0xFFFFE07A, 10, true); }
             }
         }
+        // 人物下方：套装共鸣 · 强化共鸣 · 宝石共鸣总览卡 + 一键换装方案
+        double rx = x0 - 8; double ry = y0 + 318; double rw = 4 * 58 + 12; double rh = 166;
+        LgUi.Inset(rx, ry, rw, rh);
+        int sr = g.EquipSetBestRar(); int sp = g.EquipSetBestPieces(); int st = g.EquipSetTier();
+        int setCol = sr >= 2 ? LgData.RarColor[sr] : LgUi.Dim;
+        TL(rx + 10, ry + 14, sr >= 2 ? (LgData.T("rar", LgData.Rar, sr) + "套装 · " + LgData.I(sp) + "/12 件") : "品质套装共鸣（未激活）", setCol, 12, true, rw - 20);
+        // 12 颗套装件数进度灯
+        for (int i = 0; i < 12; i = i + 1) {
+            double dx = rx + 12 + i * 18.5;
+            bool lit = i < sp;
+            G.RRect(dx, ry + 24, 14, 6, 2, lit ? setCol : 0xFF1F1712);
+            G.RStroke(dx, ry + 24, 14, 6, 2, lit ? 0xFFFFF0C8 : 0xFF423224, 0.8);
+        }
+        string sBon = st > 0 ? ("全属 +" + LgData.Pct(g.EquipSetAtkBonus()) + " · 暴击 +" + LgData.Pct(g.EquipSetCritBonus()) + (g.EquipSetCritDmgBonus() > 0 ? " · 暴伤 +" + LgData.Pct(g.EquipSetCritDmgBonus()) : "")) : "穿戴 4/8/10/12 件精良+装备激活阶梯共鸣";
+        TL(rx + 10, ry + 41, sBon, st > 0 ? LgUi.Green : LgUi.Dim, 10, st > 0, rw - 20);
+        if (Ui.Hit(rx + 4, ry + 2, rw - 8, 48)) {
+            this.SetRichTip("品质套装阶梯共鸣", "4件 / 8件 / 10件 / 12件同品质及以上", "穿戴 4 件激活 35% 基础共鸣，8 件激活 70%，10 件激活 100% 并解锁暴击加成，12 件满套激活 135% 并额外获得高额暴击伤害加成！品质越高（精良→传说→史诗→神话）加成越强。", sr >= 2 ? ("当前生效：" + LgData.T("rar", LgData.Rar, sr) + " " + LgData.I(sp) + "件（" + LgData.I(st) + "阶）") : "尚未集齐 4 件精良以上装备", setCol, this.mx, this.my);
+        }
+        G.Rect(rx + 10, ry + 53, rw - 20, 1, 0x456A5032);
+        // 全身强化共鸣
+        int totE = g.TotalEnh(); int nxtE = g.ResNext();
+        TL(rx + 10, ry + 66, "强化共鸣 · " + LgData.I(g.ResTier()) + "阶 (+" + LgData.I(totE) + "/+" + LgData.I(nxtE) + ")", g.ResTier() > 0 ? LgUi.Gold : LgUi.Paper, 11.5, true, rw - 20);
+        LgUi.Bar(rx + 10, ry + 77, rw - 20, 7, Math.Min(1.0, (double)totE / Math.Max(1, nxtE)), 0xFF8A5A18, 0xFFFFD86A);
+        TL(rx + 10, ry + 95, "主属/生命 +" + LgData.Pct(g.ResAtkMul()) + " · 暴击 +" + LgData.Pct(g.ResCrit()), g.ResTier() > 0 ? 0xFFFFE08A : LgUi.Dim, 10, false, rw - 20);
+        G.Rect(rx + 10, ry + 107, rw - 20, 1, 0x456A5032);
+        // 40孔宝石共鸣总览
+        int gIn = g.TotalInlaidGems();
+        TL(rx + 10, ry + 120, "宝石镶嵌 · " + LgData.I(gIn) + "/40 孔", gIn > 0 ? 0xFF58E8D0 : LgUi.Paper, 11.5, true, rw - 88);
+        LgUi.Bar(rx + 10, ry + 132, rw - 20, 7, (double)gIn / 40.0, 0xFF1E6A78, 0xFF58E8D0);
+        TL(rx + 10, ry + 150, "全属性共鸣 +" + LgData.Pct(g.TotalGemResBonus()), gIn > 0 ? 0xFF7FE08A : LgUi.Dim, 10, false, rw - 20);
+        if (LgUi.Btn(rx + rw - 72, ry + 111, 62, 18, "去镶嵌", true)) { this.Go(16); }
+
+        // 一键换装预设方案（挂机套 / 首领套）
+        double py = ry + 172;
+        double pw = (rw - 6) / 2.0;
+        for (int p = 0; p < 2; p = p + 1) {
+            double px = rx + p * (pw + 6);
+            int pCnt = g.EquipPresetCount(p);
+            string pNm = p == 0 ? "挂机套" : "首领套";
+            if (LgUi.BtnC(px, py, pw - 32, 32, pCnt > 0 ? (pNm + "(" + LgData.I(pCnt) + ")") : pNm, pCnt > 0, p == 0 ? 2 : 1)) {
+                if (g.ApplyEquipPreset(p) > 0) { this.fx.Burst(x0 + 116, y0 + 140, 26, LgUi.Gold, 200, 2.8); Sfx.Stamp(); }
+            }
+            if (LgUi.Btn(px + pw - 30, py, 30, 32, "存", true)) { g.SaveEquipPreset(p); Sfx.Coin(); }
+            if (Ui.Hit(px, py, pw, 32)) {
+                this.SetRichTip("装备预设 · " + pNm, pCnt > 0 ? ("已保存 " + LgData.I(pCnt) + " 件装备") : "尚未保存方案", "点右侧「存」记录当前全身装备；点左侧一键在背包与身上无损互换，适合挂机刷图与打首领快速切装。", "部位强化与宝石镶嵌随部位永久保留", LgUi.Gold, this.mx, this.my);
+            }
+        }
     }
 
     bool FilterMatch(LgItem it, bool wh, int rarF, int catF) {
@@ -135,25 +182,30 @@ public partial class LgApp {
             this.sel = -1; has = false; selLocked = false; Sfx.Coin();
         }
         if (LgUi.Btn(gx + 368, by, 92, 30, Tr.T("bag.sort", "整理"), true)) { g.SortBag(); this.sel = -1; has = false; selLocked = false; }
-        if (LgUi.BtnC(gx, by + 36, 224, 30, Tr.T("bag.autoequip", "一键穿戴更好装备"), g.UpgradeCount() > 0, 2)) { int n = g.AutoEquip(); this.Toast(Tr.F("bag.equipped", "换上 {0} 件更好的装备", LgData.I(n))); this.fx.Burst(CX + 140, CY + 200, 30, LgUi.Green, 240, 3); Sfx.Win(); this.sel = -1; has = false; selLocked = false; }
-        if (LgUi.Btn(gx + 236, by + 36, 224, 30, Tr.T("bag.recycle2", "回收精良及以下"), g.bag.Count > 0)) { int n = g.RecycleBag(2); this.Toast(Tr.F("bag.recycled", "回收 {0} 件装备", LgData.I(n))); Sfx.Coin(); this.sel = -1; has = false; selLocked = false; }
+        if (LgUi.BtnC(gx, by + 36, 156, 30, Tr.T("bag.autoequip", "一键穿戴更好"), g.UpgradeCount() > 0, 2)) { int n = g.AutoEquip(); this.Toast(Tr.F("bag.equipped", "换上 {0} 件更好的装备", LgData.I(n))); this.fx.Burst(CX + 140, CY + 200, 30, LgUi.Green, 240, 3); Sfx.Win(); this.sel = -1; has = false; selLocked = false; }
+        if (LgUi.Btn(gx + 162, by + 36, 146, 30, Tr.T("bag.recycle2", "回收精良及以下"), g.bag.Count > 0)) { int n = g.RecycleBag(2); this.Toast(Tr.F("bag.recycled", "回收 {0} 件装备", LgData.I(n))); Sfx.Coin(); this.sel = -1; has = false; selLocked = false; }
+        if (LgUi.BtnC(gx + 314, by + 36, 146, 30, "回收全部非更优", g.bag.Count > 0, 1)) { int n = g.RecycleBag(5); this.Toast(Tr.F("bag.recycled", "回收 {0} 件装备", LgData.I(n))); Sfx.Coin(); this.sel = -1; has = false; selLocked = false; }
+        if (Ui.Hit(gx + 314, by + 36, 146, 30)) {
+            this.SetRichTip("一键回收全部非更优", "含史诗 / 传说 / 神话品质", "按当前回收产出模式，一键回收背包中所有评分不如身上穿戴的装备。已加锁的装备、以及比身上更好的装备会被永久保护不会被误融。", "可在「回收」页切换 5 种产出模式", 0xFFFF8A5A, this.mx, this.my);
+        }
     }
 
     // 物品提示框（支持与当前已装备同部位双卡并排对比）
     void ItemTip(LgItem it, double x, double y, bool cmp) {
         LgGame g = this.g;
-        double w = 250; double w2 = 236; double gap = 6;
+        double w = 264; double w2 = 244; double gap = 6;
         int ts = g.TargetSlot(it);
         LgItem cur = null;
         if (cmp && g.showCompareTip) { cur = g.equip[ts]; if (cur == it) { cur = null; } }
         int se = (ts >= 0 && ts < LgData.Slots) ? g.slotEnh[ts] : 0;
         bool showSlotEnh = se > 0 && (it.cls == g.cls || (it.slot != 0 && it.slot != 2));
+        bool showSetHint = it.rar >= 2;
         List<string> ln = new List<string>(); List<int> lc = new List<int>();
         this.TipStats(it, ln, lc, cur);
         List<string> ln2 = new List<string>(); List<int> lc2 = new List<int>();
         if (cur != null) { this.TipStats(cur, ln2, lc2, null); }
-        double h = 72 + ln.Count * 18 + (showSlotEnh ? 18 : 0) + (cmp ? 24 : 0);
-        double h2 = cur != null ? 90 + ln2.Count * 18 : 0;
+        double h = 92 + ln.Count * 18 + (showSlotEnh ? 18 : 0) + (showSetHint ? 17 : 0) + (cmp ? 24 : 0);
+        double h2 = cur != null ? 106 + ln2.Count * 18 : 0;
         double maxH = Math.Max(h, h2);
         double totalW = cur != null ? w + gap + w2 : w;
         if (x + totalW > 1272) { x = x - totalW - 56; }
@@ -162,19 +214,24 @@ public partial class LgApp {
         if (y + maxH > 712) { y = 712 - maxH; }
         if (y < 4) { y = 4; }
         int rc = LgData.RarColor[it.rar];
-        G.Shadow(x, y + 5, w, h, 6, 16, 0xD8000000);
-        G.RGrad(x, y, w, h, 6, 0xFA1B130E, 0xFA0C0806);
-        G.RGrad(x + 1, y + 1, w - 2, 32, 5, G.Lerp(rc, 0xFF1A120D, 0.72), 0x00120C09);
-        G.RStroke(x, y, w, h, 6, G.A(rc, 0.92), 1.6);
-        G.RStroke(x + 2.5, y + 2.5, w - 5, h - 5, 4, 0x36F0C060, 0.8);
-        TL(x + 12, y + 18, it.FullName(), rc, 15, true, w - 24);
-        TL(x + 12, y + 38, LgData.T("rar", LgData.Rar, it.rar) + " · " + LgData.SlotShort(it.slot) + " · " + Tr.F("item.il", "物等 {0}", LgData.I(it.il)) + " · " + Tr.F("item.coef", "系数 {0}", LgData.I(it.coef) + "%"), LgUi.Dim, 11, false, w - 24);
-        if (it.cls != g.cls && (it.slot == 0 || it.slot == 2)) { G.TextR(x + w - 10, y + 52, Tr.F("item.clsonly", "{0}专用", LgData.T("cls", LgData.Cls, it.cls)), LgUi.Red, 11, true); }
-        double sy = y + 60;
+        G.Shadow(x, y + 5, w, h, 7, 16, 0xE0000000);
+        G.RGrad(x, y, w, h, 7, 0xFA1E1510, 0xFA0C0806);
+        G.RGrad(x + 1, y + 1, w - 2, 54, 6, G.Lerp(rc, 0xFF1A120D, 0.70), 0x00120C09);
+        G.RStroke(x, y, w, h, 7, G.A(rc, 0.94), 1.6);
+        G.RStroke(x + 2.5, y + 2.5, w - 5, h - 5, 5, 0x36F0C060, 0.8);
+        // 顶部精绘图标 + 标题与品质标签
+        LgArt.ItemIcon(it.slot, it.rar, it.cls, x + 28, y + 29, 0.95, this.time);
+        TL(x + 54, y + 17, it.FullName(), rc, 15, true, w - 64);
+        TL(x + 54, y + 36, LgData.T("rar", LgData.Rar, it.rar) + " · " + LgData.SlotShort(it.slot) + " · " + Tr.F("item.il", "物等 {0}", LgData.I(it.il)), LgUi.Dim, 11, false, w - 64);
+        TL(x + 54, y + 50, Tr.F("item.coef", "系数 {0}", LgData.I(it.coef) + "%") + (it.cls != g.cls && (it.slot == 0 || it.slot == 2) ? (" · " + Tr.F("item.clsonly", "{0}专用", LgData.T("cls", LgData.Cls, it.cls))) : ""), it.cls != g.cls && (it.slot == 0 || it.slot == 2) ? LgUi.Red : 0xFFFFD87A, 10.5, true, w - 64);
+        G.Rect(x + 12, y + 60, w - 24, 1, 0x45C89A42);
+        double sy = y + 70;
         for (int i = 0; i < ln.Count; i = i + 1) { TL(x + 12, sy + i * 18, ln[i], lc[i], 13, false, w - 24); }
         sy = sy + ln.Count * 18;
         if (showSlotEnh) { TL(x + 12, sy + 2, Tr.F("item.slotenh", "该部位永久强化 +{0}（换装保留）", LgData.I(se)), 0xFF7AD8FF, 11, true, w - 24); sy = sy + 18; }
-        TL(x + 12, sy + 2, Tr.F("item.score", "评分 {0}  回收 {1} 金", LgData.N(it.Score()), LgData.N(it.RecycleGold())), LgUi.Dim, 11, false, w - 24);
+        if (showSetHint) { TL(x + 12, sy + 1, "套装：计入 " + LgData.T("rar", LgData.Rar, it.rar) + " 4/8/10/12 件共鸣", G.A(rc, 0.9), 10.5, false, w - 24); sy = sy + 17; }
+        G.Rect(x + 12, sy - 4, w - 24, 1, 0x35C89A42);
+        TL(x + 12, sy + 6, Tr.F("item.score", "评分 {0}  回收 {1} 金", LgData.N(it.Score()), LgData.N(it.RecycleGold())), LgUi.Dim, 11, false, w - 24);
         if (cmp) {
             double d = g.Gain(it);
             TL(x + 12, y + h - 12, d > 0 ? Tr.F("item.better", "▲ 比身上装备好（评分 +{0}）", LgData.N(d)) : (d < 0 && cur != null ? Tr.T("item.worse", "▼ 不如身上装备") : Tr.T("item.emptyslot", "身上该部位为空")), d > 0 ? LgUi.Green : LgUi.Red, 12, true, w - 24);
@@ -183,14 +240,16 @@ public partial class LgApp {
         if (cur != null) {
             double x2 = x + w + gap;
             int rc2 = LgData.RarColor[cur.rar];
-            G.Shadow(x2, y + 5, w2, h2, 6, 14, 0xC8000000);
-            G.RGrad(x2, y, w2, h2, 6, 0xF516110D, 0xF50A0705);
-            G.RGrad(x2 + 1, y + 1, w2 - 2, 22, 5, 0xFF3A2814, 0x0016110D);
-            G.RStroke(x2, y, w2, h2, 6, 0xFF8A6838, 1.3);
+            G.Shadow(x2, y + 5, w2, h2, 7, 14, 0xC8000000);
+            G.RGrad(x2, y, w2, h2, 7, 0xF516110D, 0xF50A0705);
+            G.RGrad(x2 + 1, y + 1, w2 - 2, 22, 6, 0xFF3A2814, 0x0016110D);
+            G.RStroke(x2, y, w2, h2, 7, 0xFF8A6838, 1.3);
             TL(x2 + 12, y + 13, Tr.T("item.equipped", "当前已装备"), LgUi.Gold, 11, true, w2 - 24);
-            TL(x2 + 12, y + 34, cur.FullName(), rc2, 14, true, w2 - 24);
-            TL(x2 + 12, y + 52, LgData.T("rar", LgData.Rar, cur.rar) + " · " + LgData.SlotShort(cur.slot) + " · " + Tr.F("item.il", "物等 {0}", LgData.I(cur.il)) + " · " + Tr.F("item.coef", "系数 {0}", LgData.I(cur.coef) + "%"), LgUi.Dim, 10.5, false, w2 - 24);
-            for (int i = 0; i < ln2.Count; i = i + 1) { TL(x2 + 12, y + 72 + i * 18, ln2[i], lc2[i], 12.5, false, w2 - 24); }
+            LgArt.ItemIcon(cur.slot, cur.rar, cur.cls, x2 + 28, y + 48, 0.88, this.time);
+            TL(x2 + 52, y + 38, cur.FullName(), rc2, 13.5, true, w2 - 62);
+            TL(x2 + 52, y + 56, LgData.T("rar", LgData.Rar, cur.rar) + " · " + Tr.F("item.il", "物等 {0}", LgData.I(cur.il)) + " · " + LgData.I(cur.coef) + "%", LgUi.Dim, 10.5, false, w2 - 62);
+            G.Rect(x2 + 12, y + 72, w2 - 24, 1, 0x35C89A42);
+            for (int i = 0; i < ln2.Count; i = i + 1) { TL(x2 + 12, y + 82 + i * 18, ln2[i], lc2[i], 12.5, false, w2 - 24); }
             TL(x2 + 12, y + h2 - 12, Tr.F("item.score", "评分 {0}  回收 {1} 金", LgData.N(cur.Score()), LgData.N(cur.RecycleGold())), LgUi.Dim, 11, false, w2 - 24);
         }
     }

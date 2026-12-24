@@ -1,0 +1,196 @@
+using System;
+using System.Collections.Generic;
+using Kit;
+
+// 运行期内存影子保险库（每帧轮换 64-bit 密钥 + 134 槽 XOR 掩码 + 64-bit MAC 校验）
+// 防护目标：金币、元宝、强化石、玄铁、书页、钥匙、荣誉、贡献、修为、祝福油、破境丹、经验、等级、转生、境界、
+// 药品、武器幸运、内功、龙珠、灵石、证明、藏宝图、内丹、传说矿/培养、宝石碎片/背包、符文、五行/图谱/爵位、部位强化等全部核心数值。
+// 一旦外部内存修改器（如 Cheat Engine）篡改或锁定内存明文，立即在下一检查点自动回滚为加密影子真值，无法消费也无法写入存档。
+public partial class LgGame {
+    const int VaultSlots = 137;
+    long[] memVault;
+    long memVaultKey;
+    long memVaultSalt;
+    long memVaultMac;
+    public int memTamperCount;
+
+    static long VaultPad(long key, long salt, int idx) {
+        unchecked {
+            return LgVault.Mix64(key ^ salt ^ ((long)(idx + 1) * -7046029254386353131L));
+        }
+    }
+
+    static long SafeDoubleToLong(double v) {
+        if (v != v || v < 0) { return -1L; } // NaN 或负数直接判异常
+        if (v > 9000000000000000.0) { return 9000000000000000L; }
+        return (long)Math.Floor(v);
+    }
+
+    void EnsureVaultInit() {
+        if (this.memVault != null && this.memVault.Length == VaultSlots) { return; }
+        this.memVault = new long[VaultSlots];
+        unchecked {
+            long t = DateTime.GetCurrentUnixMilliseconds();
+            this.memVaultSalt = LgVault.Mix64(t ^ LgHwId.K0() ^ 0x5A414E5641554C54L);
+            this.memVaultKey = LgVault.Mix64(this.memVaultSalt ^ LgHwId.K1() ^ 0x3C6EF372FE94F82BL);
+        }
+    }
+
+    long ReadLiveSlot(int idx) {
+        if (idx == 0) { return SafeDoubleToLong(this.gold); }
+        if (idx == 1) { return SafeDoubleToLong(this.ingot); }
+        if (idx == 2) { return SafeDoubleToLong(this.stones); }
+        if (idx == 3) { return SafeDoubleToLong(this.iron); }
+        if (idx == 4) { return SafeDoubleToLong(this.pages); }
+        if (idx == 5) { return SafeDoubleToLong(this.keys); }
+        if (idx == 6) { return SafeDoubleToLong(this.honor); }
+        if (idx == 7) { return SafeDoubleToLong(this.contrib); }
+        if (idx == 8) { return SafeDoubleToLong(this.xiuwei); }
+        if (idx == 9) { return SafeDoubleToLong(this.oils); }
+        if (idx == 10) { return SafeDoubleToLong(this.breakPills); }
+        if (idx == 11) { return SafeDoubleToLong(this.exp); }
+        if (idx == 12) { return SafeDoubleToLong(this.wuxingDust); }
+        if (idx == 13) { return SafeDoubleToLong(this.atlasPts); }
+        if (idx == 14) { return SafeDoubleToLong(this.noblePts); }
+        if (idx == 15) { return (long)this.level; }
+        if (idx == 16) { return (long)this.rb; }
+        if (idx == 17) { return (long)this.realm; }
+        if (idx == 18) { return (long)this.hpPot; }
+        if (idx == 19) { return (long)this.sunPot; }
+        if (idx == 20) { return (long)this.atkElixir; }
+        if (idx == 21) { return (long)this.wepLuck; }
+        if (idx == 22) { return (long)this.innerLv; }
+        if (idx == 23) { return (long)this.dragonForm; }
+        if (idx == 24) { return (long)this.spiritStoneS; }
+        if (idx == 25) { return (long)this.spiritStoneM; }
+        if (idx == 26) { return (long)this.spiritStoneL; }
+        if (idx == 27) { return (long)this.rebirthProof; }
+        if (idx == 28) { return (long)this.tribProof; }
+        if (idx == 29) { return (long)this.tmapScroll; }
+        if (idx == 30) { return (long)this.wbCore; }
+        if (idx == 31) { return (long)this.legendOre; }
+        if (idx == 32) { return (long)this.legendCultLv; }
+        if (idx == 33) { return (long)this.gemDust; }
+        if (idx == 34) { return (long)this.rankTitleLv; }
+        if (idx == 35) { return (long)this.arenaTickets; }
+        if (idx >= 36 && idx < 48) { return this.slotEnh != null ? (long)this.slotEnh[idx - 36] : 0L; }
+        if (idx >= 48 && idx < 62) { return this.runes != null ? (long)this.runes[idx - 48] : 0L; }
+        if (idx >= 62 && idx < 134) { return this.gemInv != null ? (long)this.gemInv[idx - 62] : 0L; }
+        if (idx == 134) { return (long)this.defElixir; }
+        if (idx == 135) { return (long)this.treasurePts; }
+        if (idx == 136) { return (long)this.treasurePity; }
+        return 0L;
+    }
+
+    void WriteLiveSlot(int idx, long v) {
+        if (v < 0L) { v = 0L; }
+        if (idx == 0) { this.gold = (double)v; return; }
+        if (idx == 1) { this.ingot = (double)v; return; }
+        if (idx == 2) { this.stones = (double)v; return; }
+        if (idx == 3) { this.iron = (double)v; return; }
+        if (idx == 4) { this.pages = (double)v; return; }
+        if (idx == 5) { this.keys = (double)v; return; }
+        if (idx == 6) { this.honor = (double)v; return; }
+        if (idx == 7) { this.contrib = (double)v; return; }
+        if (idx == 8) { this.xiuwei = (double)v; return; }
+        if (idx == 9) { this.oils = (double)v; return; }
+        if (idx == 10) { this.breakPills = (double)v; return; }
+        if (idx == 11) { this.exp = (double)v; return; }
+        if (idx == 12) { this.wuxingDust = (double)v; return; }
+        if (idx == 13) { this.atlasPts = (double)v; return; }
+        if (idx == 14) { this.noblePts = (double)v; return; }
+        if (idx == 15) { this.level = (int)v; return; }
+        if (idx == 16) { this.rb = (int)v; return; }
+        if (idx == 17) { this.realm = (int)v; return; }
+        if (idx == 18) { this.hpPot = (int)v; return; }
+        if (idx == 19) { this.sunPot = (int)v; return; }
+        if (idx == 20) { this.atkElixir = (int)v; return; }
+        if (idx == 21) { this.wepLuck = (int)v; return; }
+        if (idx == 22) { this.innerLv = (int)v; return; }
+        if (idx == 23) { this.dragonForm = (int)v; return; }
+        if (idx == 24) { this.spiritStoneS = (int)v; return; }
+        if (idx == 25) { this.spiritStoneM = (int)v; return; }
+        if (idx == 26) { this.spiritStoneL = (int)v; return; }
+        if (idx == 27) { this.rebirthProof = (int)v; return; }
+        if (idx == 28) { this.tribProof = (int)v; return; }
+        if (idx == 29) { this.tmapScroll = (int)v; return; }
+        if (idx == 30) { this.wbCore = (int)v; return; }
+        if (idx == 31) { this.legendOre = (int)v; return; }
+        if (idx == 32) { this.legendCultLv = (int)v; return; }
+        if (idx == 33) { this.gemDust = (int)v; return; }
+        if (idx == 34) { this.rankTitleLv = (int)v; return; }
+        if (idx == 35) { this.arenaTickets = (int)v; return; }
+        if (idx >= 36 && idx < 48 && this.slotEnh != null) { this.slotEnh[idx - 36] = (int)v; return; }
+        if (idx >= 48 && idx < 62 && this.runes != null) { this.runes[idx - 48] = (int)v; return; }
+        if (idx >= 62 && idx < 134 && this.gemInv != null) { this.gemInv[idx - 62] = (int)v; return; }
+        if (idx == 134) { this.defElixir = (int)v; return; }
+        if (idx == 135) { this.treasurePts = (int)v; return; }
+        if (idx == 136) { this.treasurePity = (int)v; return; }
+    }
+
+    // 提交当前合法状态至加密影子保险库，并立即轮换 64-bit 密钥（让 CE 未知初值/未变化扫描彻底失效）
+    public void SyncMemGuard() {
+        this.EnsureVaultInit();
+        unchecked {
+            long nextKey = LgVault.Mix64(this.memVaultKey ^ DateTime.GetCurrentUnixMilliseconds() ^ -7046029254386353131L);
+            if (nextKey == 0L) { nextKey = 0x5A414E4755415244L; }
+            this.memVaultKey = nextKey;
+            long mac = LgVault.Mix64(this.memVaultKey ^ this.memVaultSalt ^ 0x243F6A8885A308D3L);
+            for (int i = 0; i < VaultSlots; i = i + 1) {
+                long v = this.ReadLiveSlot(i);
+                if (v < 0L) { v = 0L; }
+                long pad = VaultPad(this.memVaultKey, this.memVaultSalt, i);
+                this.memVault[i] = v ^ pad;
+                mac = LgVault.Mix64(mac ^ (v * 0x100000001B3L + (long)(i + 1) * 0x517CC1B727220A95L));
+            }
+            this.memVaultMac = mac;
+            this.memGuardHash = mac;
+        }
+    }
+
+    // 校验所有 134 项受保护数值：若明文被篡改，立即从加密影子保险库回滚并返回 false；
+    // 若保险库自身遭破坏（MAC 失配），标记 memTampered 并禁止污染存档。
+    public bool CheckMemGuard() {
+        if (this.memVault == null || this.memVault.Length != VaultSlots || this.memVaultMac == 0L) {
+            this.SyncMemGuard();
+            return true;
+        }
+        bool vaultIntact = true;
+        long[] decrypted = new long[VaultSlots];
+        unchecked {
+            long mac = LgVault.Mix64(this.memVaultKey ^ this.memVaultSalt ^ 0x243F6A8885A308D3L);
+            for (int i = 0; i < VaultSlots; i = i + 1) {
+                long pad = VaultPad(this.memVaultKey, this.memVaultSalt, i);
+                long v = this.memVault[i] ^ pad;
+                decrypted[i] = v;
+                mac = LgVault.Mix64(mac ^ (v * 0x100000001B3L + (long)(i + 1) * 0x517CC1B727220A95L));
+            }
+            if (mac != this.memVaultMac || this.memGuardHash != this.memVaultMac) {
+                vaultIntact = false;
+            }
+        }
+        if (!vaultIntact) {
+            this.memTampered = true;
+            this.memTamperCount = this.memTamperCount + 1;
+            return false;
+        }
+        bool tampered = false;
+        bool needRefresh = false;
+        for (int i = 0; i < VaultSlots; i = i + 1) {
+            long live = this.ReadLiveSlot(i);
+            if (live != decrypted[i]) {
+                tampered = true;
+                this.WriteLiveSlot(i, decrypted[i]);
+                if (i >= 15 && i <= 47) { needRefresh = true; }
+            }
+        }
+        if (tampered) {
+            this.memTamperCount = this.memTamperCount + 1;
+            if (needRefresh) { this.dirty = true; this.Refresh(); }
+            // 回滚后重新轮换密钥，防止修改器再次定位
+            this.SyncMemGuard();
+            return false;
+        }
+        return true;
+    }
+}

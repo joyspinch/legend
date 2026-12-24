@@ -47,66 +47,109 @@ public partial class LgApp {
             int slot = LgData.GemPartSlot[p];
             LgItem eq = g.equip[slot];
             LgArt.ItemIcon(slot, eq != null ? eq.rar : 0, g.cls, lx + 30, py + 26, 0.85, this.time);
-            TL(lx + 54, py + 16, LgData.SlotShort(slot), on ? 0xFFFFF4D2 : LgUi.Paper, 13.5, true, 84);
+            TL(lx + 54, py + 15, LgData.SlotShort(slot), on ? 0xFFFFF4D2 : LgUi.Paper, 13.5, true, 84);
             int filled = 0; int opened = g.OpenSocketCount(p);
             for (int k = 0; k < LgData.GemSockets; k = k + 1) { if (g.gemSocketLv[g.SocketIdx(p, k)] > 0) { filled = filled + 1; } }
-            G.TextR(lx + lw - 14, py + 16, LgData.I(filled) + "/" + LgData.I(opened) + "/5", filled == 5 ? LgUi.Green : LgUi.Dim, 11.5, true);
+            G.TextR(lx + lw - 14, py + 15, LgData.I(filled) + "/" + LgData.I(opened) + "/5", filled == 5 ? LgUi.Green : LgUi.Dim, 11, true);
             int rt = g.PartResTier(p);
-            TL(lx + 54, py + 36, rt > 0 ? Tr.F("gem.res", "共鸣 Lv.{0} (+{1})", LgData.I(rt), LgData.Pct(g.PartResBonus(p))) : Tr.T("gem.res0", "未激活 5 孔共鸣"), rt > 0 ? 0xFF7FE08A : 0xFF6E6256, 11, rt > 0, lw - 66);
+            TL(lx + 54, py + 31, rt > 0 ? Tr.F("gem.res", "共鸣 Lv.{0} (+{1})", LgData.I(rt), LgData.Pct(g.PartResBonus(p))) : Tr.T("gem.res0", "未激活 5 孔共鸣"), rt > 0 ? 0xFF7FE08A : 0xFF6E6256, 10, rt > 0, lw - 66);
+            // 5 颗迷你宝石孔位指示灯
+            for (int k = 0; k < LgData.GemSockets; k = k + 1) {
+                int sidx = g.SocketIdx(p, k);
+                double dotX = lx + 58 + k * 14; double dotY = py + 44;
+                if (!g.gemSocketOpen[sidx]) {
+                    G.Circle(dotX, dotY, 3.2, 0xFF281E18);
+                } else if (g.gemSocketLv[sidx] > 0 && g.gemSocketType[sidx] >= 0) {
+                    int gc = LgData.GemColor[g.gemSocketType[sidx]];
+                    G.Glow(dotX, dotY, 6, gc, 110);
+                    G.Circle(dotX, dotY, 3.8, gc);
+                    G.Circle(dotX - 1, dotY - 1, 1.2, 0xE0FFFFFF);
+                } else {
+                    G.Circle(dotX, dotY, 3.4, 0xFF140E0A);
+                    G.Ring(dotX, dotY, 3.4, 0xFF7A6040, 1.0);
+                }
+            }
             if (hov && Ui.clicked) { Ui.clicked = false; this.gemPartSel = p; this.gemSockSel = 0; Sfx.Tick(); }
         }
 
-        // 右上：当前部位 5 孔位面板
-        double rx = CX + 226; double rw = CW - 240; double ry = ly; double rh = 204;
+        // 右上：当前部位 5 孔位面板（雕花宝石座 + 共鸣进度条 + 悬停详情）
+        double rx = CX + 226; double rw = CW - 240; double ry = ly; double rh = 208;
         LgUi.Inset(rx, ry, rw, rh);
         int part = this.gemPartSel;
         int pSlot = LgData.GemPartSlot[part];
-        TL(rx + 12, ry + 16, Tr.F("gem.parthead", "{0} · 5 孔镶嵌（选中孔位后点击下方宝石镶嵌）", LgData.SlotShort(pSlot)), LgUi.Gold, 13, true, rw - 130);
+        TL(rx + 12, ry + 15, Tr.F("gem.parthead", "{0} · 5 孔镶嵌（选中孔位后点击下方宝石镶嵌）", LgData.SlotShort(pSlot)), LgUi.Gold, 13, true, rw - 148);
         int mutPool = g.PendingMutCount();
         if (mutPool > 0) {
-            TR(rx + rw - 12, ry + 16, Tr.F("gem.mutpool", "待注入变异灵晶 ×{0}", LgData.I(mutPool)), 0xFFC878FF, 11.5, true, 140);
+            TR(rx + rw - 12, ry + 15, Tr.F("gem.mutpool", "待注入变异灵晶 ×{0}", LgData.I(mutPool)), 0xFFC878FF, 11.5, true, 140);
         }
         double sw = 94; double sgap = 6;
+        int partMinLv = 99; int partFilled = 0;
         for (int k = 0; k < LgData.GemSockets; k = k + 1) {
-            double sx = rx + 10 + k * (sw + sgap); double sy = ry + 32; double sh = 138;
+            double sx = rx + 10 + k * (sw + sgap); double sy = ry + 30; double sh = 140;
             int idx = g.SocketIdx(part, k);
             bool open = g.gemSocketOpen[idx];
             int gt = g.gemSocketType[idx];
             int gl = g.gemSocketLv[idx];
             int gm = g.gemSocketMut[idx];
+            if (gl > 0) { partFilled = partFilled + 1; if (gl < partMinLv) { partMinLv = gl; } } else { partMinLv = 0; }
             bool selS = this.gemSockSel == k;
             bool hov = Ui.Hit(sx, sy, sw, sh);
-            G.RRect(sx, sy, sw, sh, 5, selS ? 0xFF342414 : (open ? 0xFF16100B : 0xFF0E0A08));
-            G.RStroke(sx, sy, sw, sh, 5, selS ? LgUi.Gold : (open ? (gl > 0 ? LgData.GemColor[gt] : 0xFF5A442C) : 0xFF34261C), selS ? 1.6 : 1.0);
+            int sCol = (open && gl > 0 && gt >= 0) ? LgData.GemColor[gt] : (open ? 0xFF6A5032 : 0xFF34261C);
+            G.RGrad(sx, sy, sw, sh, 6, selS ? 0xFF362414 : (open ? 0xFF1A120C : 0xFF0E0A08), 0xFF0A0706);
+            G.RStroke(sx, sy, sw, sh, 6, selS ? LgUi.Gold : (hov ? 0xFFE0B85A : sCol), selS ? 1.8 : 1.1);
+            if (open && gl > 0 && gt >= 0) {
+                G.RGrad(sx + 2, sy + 2, sw - 4, 24, 5, G.Lerp(sCol, 0xFF1A120C, 0.72), 0x00140E0A);
+            }
             TC(sx + sw / 2, sy + 13, Tr.F("gem.sockn", "孔位 {0}", LgData.I(k + 1)), selS ? LgUi.Gold : LgUi.Dim, 11, true, sw - 6);
             if (!open) {
-                G.TextC(sx + sw / 2, sy + 48, "🔒", 0xFF7A6858, 18, false);
-                TC(sx + sw / 2, sy + 72, Tr.F("gem.opencost", "黑铁{0}", LgData.I(g.SocketOpenIron(k))), LgUi.Dim, 10.5, false, sw - 6);
-                TC(sx + sw / 2, sy + 88, Tr.T("cur.gold", "金币") + LgData.N(g.SocketOpenGold(k)), 0xFFFFD04A, 10.5, false, sw - 6);
+                G.Circle(sx + sw / 2, sy + 48, 17, 0xFF140E0A);
+                G.Ring(sx + sw / 2, sy + 48, 17, 0xFF423224, 1.2);
+                G.TextC(sx + sw / 2, sy + 48, "🔒", 0xFF7A6858, 16, false);
+                TC(sx + sw / 2, sy + 74, Tr.F("gem.opencost", "黑铁{0}", LgData.I(g.SocketOpenIron(k))), LgUi.Dim, 10.5, false, sw - 6);
+                TC(sx + sw / 2, sy + 90, Tr.T("cur.gold", "金币") + LgData.N(g.SocketOpenGold(k)), 0xFFFFD04A, 10.5, false, sw - 6);
                 bool canOpen = k > 0 && g.gemSocketOpen[idx - 1] && g.iron >= g.SocketOpenIron(k) && g.gold >= g.SocketOpenGold(k);
-                if (LgUi.BtnC(sx + 10, sy + 106, sw - 20, 24, Tr.T("gem.unlock", "打通"), canOpen, 1)) {
+                if (LgUi.BtnC(sx + 10, sy + 108, sw - 20, 24, Tr.T("gem.unlock", "打通"), canOpen, 1)) {
                     if (g.UnlockGemSocket(part, k)) { this.gemSockSel = k; this.fx.Burst(sx + sw / 2, sy + 56, 22, LgUi.Gold, 200, 3); Sfx.Mult(); }
                 }
-            } else if (gl > 0 && gt >= 0) {
-                LgArt.GemIcon(gt, sx + sw / 2, sy + 44, 18);
-                TC(sx + sw / 2, sy + 72, LgData.T("gem", LgData.Gem, gt) + " " + LgData.I(gl), LgData.GemColor[gt], 11, true, sw - 6);
-                string sv = (gt == 4 || gt == 5) ? ("+" + LgData.Pct(LgData.GemVal(gt, gl))) : ("+" + LgData.N(LgData.GemVal(gt, gl)));
-                TC(sx + sw / 2, sy + 88, LgData.T("gemstat", LgData.GemStat, gt) + sv, LgUi.Green, 10, false, sw - 6);
-                if (gm > 0) {
-                    TC(sx + sw / 2, sy + 102, "★" + LgData.T("gemmut", LgData.GemMut, gm), 0xFFC878FF, 9.5, true, sw - 6);
+                if (hov) {
+                    this.SetRichTip("未打通宝石孔位", LgData.SlotShort(pSlot) + " · 孔位 " + LgData.I(k + 1), "打通需按顺序依次解锁，孔位与部位绑定，换装永久保留。5 孔全满且均达 3/5/7 级可激活高额全属性共鸣。", "消耗：黑铁 " + LgData.I(g.SocketOpenIron(k)) + " · 金币 " + LgData.N(g.SocketOpenGold(k)), 0xFF8A7A68, this.mx, this.my);
                 }
-                if (LgUi.Btn(sx + 12, sy + 112, sw - 24, 20, Tr.T("gem.remove", "卸下"), true)) {
+            } else if (gl > 0 && gt >= 0) {
+                // 雕花宝石座光环
+                G.Circle(sx + sw / 2, sy + 46, 21, 0xFF140D09);
+                G.Ring(sx + sw / 2, sy + 46, 21, G.A(sCol, 0.85), 1.4);
+                G.Ring(sx + sw / 2, sy + 46, 24, 0x35F0C060, 0.9);
+                LgArt.GemIcon(gt, sx + sw / 2, sy + 46, 17);
+                TC(sx + sw / 2, sy + 75, LgData.T("gem", LgData.Gem, gt) + " Lv." + LgData.I(gl), sCol, 11, true, sw - 6);
+                string sv = (gt == 4 || gt == 5) ? ("+" + LgData.Pct(LgData.GemVal(gt, gl))) : ("+" + LgData.N(LgData.GemVal(gt, gl)));
+                TC(sx + sw / 2, sy + 90, LgData.T("gemstat", LgData.GemStat, gt) + sv, LgUi.Green, 10, false, sw - 6);
+                if (gm > 0) {
+                    TC(sx + sw / 2, sy + 103, "★" + LgData.T("gemmut", LgData.GemMut, gm), 0xFFC878FF, 9.5, true, sw - 6);
+                }
+                if (LgUi.Btn(sx + 12, sy + 114, sw - 24, 20, Tr.T("gem.remove", "卸下"), true)) {
                     g.RemoveSocketGem(part, k); Sfx.Tick();
                 } else if (hov && Ui.clicked) { Ui.clicked = false; this.gemSockSel = k; Sfx.Tick(); }
+                if (hov) {
+                    string gName = LgData.T("gem", LgData.Gem, gt) + " Lv." + LgData.I(gl);
+                    string nxtS = gl < 10 ? ("下一级 (Lv." + LgData.I(gl + 1) + ")：" + LgData.T("gemstat", LgData.GemStat, gt) + ((gt == 4 || gt == 5) ? ("+" + LgData.Pct(LgData.GemVal(gt, gl + 1))) : ("+" + LgData.N(LgData.GemVal(gt, gl + 1))))) : "已达最高 10 级宝石";
+                    string mutS = gm > 0 ? (" · 变异天赋「" + LgData.T("gemmut", LgData.GemMut, gm) + "」生效中") : "";
+                    this.SetRichTip(gName, LgData.SlotShort(pSlot) + " · 孔位 " + LgData.I(k + 1) + mutS, "当前加成：" + LgData.T("gemstat", LgData.GemStat, gt) + sv + "。同部位 5 孔全镶嵌且最低等级达 3/5/7 级将激活 +3%/7%/14% 全属性共鸣。", nxtS, sCol, this.mx, this.my);
+                }
             } else {
-                G.Circle(sx + sw / 2, sy + 52, 16, 0xFF1F160E);
-                G.Ring(sx + sw / 2, sy + 52, 16, 0xFF5A442C, 1.2);
-                G.TextC(sx + sw / 2, sy + 52, "+", LgUi.Dim, 16, true);
+                G.Circle(sx + sw / 2, sy + 52, 18, 0xFF1F160E);
+                G.Ring(sx + sw / 2, sy + 52, 18, selS ? LgUi.Gold : 0xFF5A442C, 1.3);
+                G.TextC(sx + sw / 2, sy + 52, "+", selS ? LgUi.Gold : LgUi.Dim, 16, true);
                 TC(sx + sw / 2, sy + 84, Tr.T("gem.empty", "可镶嵌"), LgUi.Dim, 11, false, sw - 8);
                 if (hov && Ui.clicked) { Ui.clicked = false; this.gemSockSel = k; Sfx.Tick(); }
             }
         }
-        TL(rx + 12, ry + 186, Tr.T("gem.restip", "共鸣规则：单部位 5 孔全满且均 ≥3/5/7 级激活 +3%/7%/14% 全属性；4 级以上合成 15% 概率觉醒变异天赋"), LgUi.Dim, 10.5, false, rw - 24);
+        // 部位共鸣进度条
+        int pTier = g.PartResTier(part);
+        int goalLv = pTier == 0 ? 3 : (pTier == 1 ? 5 : 7);
+        double resFrac = partFilled < 5 ? (double)partFilled / 5.0 * 0.5 : Math.Min(1.0, 0.5 + 0.5 * ((double)partMinLv / goalLv));
+        TL(rx + 12, ry + 183, pTier > 0 ? ("部位共鸣 Lv." + LgData.I(pTier) + "（全属性 +" + LgData.Pct(g.PartResBonus(part)) + "）") : ("部位共鸣进度：" + LgData.I(partFilled) + "/5 孔（5孔均≥3/5/7级激活 +3%/7%/14%）"), pTier > 0 ? 0xFF7FE08A : LgUi.Dim, 10.5, pTier > 0, rw - 170);
+        LgUi.Bar(rx + rw - 152, ry + 179, 140, 9, resFrac, 0xFF1E6A78, 0xFF58E8D0);
+        TL(rx + 12, ry + 198, Tr.T("gem.restip", "共鸣规则：单部位 5 孔全满且均 ≥3/5/7 级激活 +3%/7%/14% 全属性；4 级以上合成 15% 概率觉醒变异天赋"), 0xFF8A7A68, 9.8, false, rw - 24);
 
         // 右下：6 种宝石库存、镶嵌与 3 合 1 合成
         double by = ry + rh + 8; double bh = CH - (by - CY) - 12;

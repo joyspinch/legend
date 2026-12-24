@@ -19,6 +19,34 @@ public partial class LgGame {
         this.dirty = true; this.needImmediateSave = true;
         return it.coef - old;
     }
+    // 金币智能连洗（最多连洗 maxTries 次，直至系数达到 targetCoef 或金币不足）
+    public int RefineGoldUntil(LgItem it, int targetCoef, int maxTries, int[] used) {
+        if (it == null) { return -999; }
+        int start = it.coef;
+        int tries = 0;
+        while (tries < maxTries && it.coef < targetCoef && it.coef < 160 && this.gold >= this.RefineGold(it)) {
+            int d = this.Refine(it);
+            if (d == -999) { break; }
+            tries = tries + 1;
+        }
+        if (used != null && used.Length > 0) { used[0] = tries; }
+        if (tries == 0) { this.Toast(it.coef >= targetCoef ? "当前系数已达标" : Tr.T("toast.nogold", "金币不足")); return -999; }
+        return it.coef - start;
+    }
+    // 锁系数重铸天赋（保留当前系数，仅重新随机 1~6 天赋词条）
+    public bool RerollTalentKeepCoef(LgItem it) {
+        if (it == null) { return false; }
+        if (this.legendOre < 2) { this.Toast(Tr.T("forge.noore", "传说矿石不足")); return false; }
+        if (this.gold < 6000) { this.Toast(Tr.T("toast.nogold", "金币不足")); return false; }
+        this.legendOre = this.legendOre - 2; this.gold = this.gold - 6000;
+        int cur = it.talent;
+        int nxt = 1 + this.rngRefine.Range(6);
+        if (cur > 0 && nxt == cur) { nxt = (cur % 6) + 1; }
+        it.talent = nxt;
+        this.dirty = true; this.needImmediateSave = true;
+        this.Toast("锁系数重铸天赋：「" + LgData.T("talent", LgData.ItemTalent, nxt) + "」（保留 " + LgData.I(it.coef) + "%）");
+        return true;
+    }
 
     // 同装融合升级：消耗背包中同部位装备，省黑铁提升物等 +5 并继承最高系数 (+2% 融合奖励)
     public double FuseGold(LgItem eq) { return Math.Floor(220 + eq.il * 32); }

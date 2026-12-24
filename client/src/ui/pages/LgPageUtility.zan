@@ -53,7 +53,7 @@ public partial class LgApp {
         double y2 = CY + 82 + 6 * 54 + 8;
         LgUi.Inset(CX + 14, y2, CW - 28, CH - (y2 - CY) - 12);
         TL(CX + 28, y2 + 20, Tr.T("rec.autohead", "自动回收（挂机拾取时按上方所选模式立即回收，更优装备永远保留）"), LgUi.Gold, 13.5, true, CW - 56);
-        string[] opt = new string[] { Tr.T("rec.off", "关闭"), LgData.T("rar", LgData.Rar, 0), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 1)), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 2)), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 3)) };
+        string[] opt = new string[] { Tr.T("rec.off", "关闭"), LgData.T("rar", LgData.Rar, 0), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 1)), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 2)), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 3)), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 4)) };
         int hr = CheckRow(CX + 28, y2 + 48, CW - 56, opt, g.autoRecycle + 1);
         if (hr >= 0) { g.autoRecycle = hr - 1; }
     }
@@ -64,30 +64,42 @@ public partial class LgApp {
         if (LgUi.Tab(CX + 14, CY + 44, 130, 26, Tr.T("shop.tab0", "常驻商店"), this.shopTab == 0)) { this.shopTab = 0; Sfx.Tick(); }
         if (LgUi.Tab(CX + 150, CY + 44, 130, 26, Tr.T("shop.tab1", "AI 交易行"), this.shopTab == 1)) { this.shopTab = 1; Sfx.Tick(); }
         if (this.shopTab == 1) { this.PageMarketBody(CY + 78); return; }
+        TR(CX + CW - 18, CY + 57, "悬停商品卡片查看详细说明与用途", LgUi.Dim, 11.5, false, 260);
         string[] cur = new string[] { Tr.T("cur.gold", "金币"), Tr.T("cur.ingot", "元宝"), Tr.T("cur.honor", "荣誉"), Tr.T("cur.contrib", "贡献") };
         int[] cc = new int[] { 0xFFFFD04A, 0xFFFF8AC0, 0xFF9ACBFF, 0xFF8AE08A };
-        for (int i = 0; i < 14; i = i + 1) {
-            double x = CX + 14 + (i % 2) * 366; double y = CY + 78 + (i / 2) * 68; double w = 360; double h = 62;
-            LgUi.Inset(x, y, w, h);
+        int nShop = g.ShopName.Length;
+        for (int i = 0; i < nShop; i = i + 1) {
+            double x = CX + 14 + (i % 2) * 366; double y = CY + 76 + (i / 2) * 60; double w = 360; double h = 55;
+            bool hov = Ui.Hit(x, y, w, h);
             int c = g.ShopCur[i];
-            LgArt.SlotEmpty(x + 10, y + 9, 44, 44);
-            G.RStroke(x + 10, y + 9, 44, 44, 4, G.A(cc[c], 0.75), 1.2);
-            if (i == 6) { LgArt.GemIcon(2, x + 32, y + 31, 14); }
-            else if (i == 10) { G.Glow(x + 32, y + 31, 14, 0xFFFF5A4A, 120); G.Circle(x + 32, y + 33, 10, 0xFFD83A3A); G.Rect(x + 28, y + 17, 8, 6, 0xFFD0A870); }
-            else if (i == 11) { G.Glow(x + 32, y + 31, 14, 0xFF48E898, 120); G.Circle(x + 32, y + 33, 10, 0xFF28B878); G.Rect(x + 28, y + 17, 8, 6, 0xFFFFDF7A); }
-            else if (i == 12) { G.Glow(x + 32, y + 31, 14, 0xFFFF7A2A, 130); G.Circle(x + 32, y + 33, 10, 0xFFFF6A18); G.Rect(x + 28, y + 17, 8, 6, 0xFFFFD86A); }
-            else if (i == 13) { G.Glow(x + 32, y + 31, 15, 0xFF7AD8FF, 150); G.Circle(x + 32, y + 31, 10, 0xFF58B8FF); G.Circle(x + 30, y + 29, 4, 0xFFFFFFFF); }
-            else if (i == 0 || i == 1 || i == 7) { LgArt.Img("assets/icons/eq_15.png", x + 15, y + 14, 34, 34); }
-            else if (i == 2 || i == 5) { LgArt.Img("assets/icons/nav_11.png", x + 15, y + 14, 34, 34); }
-            else if (i == 3) { LgArt.Img("assets/icons/nav_13.png", x + 15, y + 14, 34, 34); }
-            else if (i == 4 || i == 8) { LgArt.Img("assets/icons/nav_10.png", x + 15, y + 14, 34, 34); }
-            else { LgArt.Img("assets/icons/nav_7.png", x + 15, y + 14, 34, 34); }
-            TL(x + 64, y + 15, LgData.T("shop", g.ShopName, i), LgUi.Paper, 14, true, w - 160);
-            TL(x + 64, y + 34, cur[c] + " " + LgData.N(g.ShopCost(i)), cc[c], 12.5, true, w - 156);
-            G.TextL(x + 64, y + 51, Tr.F("shop.today", "今日 {0}", LgData.I(g.shopBuy[i]) + "/" + LgData.I(g.ShopLimit[i])), LgUi.Dim, 11, false);
-            if (LgUi.BtnC(x + w - 88, y + 16, 76, 30, Tr.T("shop.buy", "购买"), g.Cur(c) >= g.ShopCost(i) && g.shopBuy[i] < g.ShopLimit[i], 2)) { g.Buy(i); Sfx.Coin(); }
+            int catCol = g.ShopCatCol(i);
+            G.RGrad(x, y, w, h, 5, hov ? 0xFF281D14 : 0xFF150F0B, 0xFF0D0907);
+            G.RStroke(x, y, w, h, 5, hov ? 0xFFE8BE60 : 0xFF3E2F22, hov ? 1.4 : 1.0);
+            LgArt.SlotEmpty(x + 8, y + 6, 42, 42);
+            G.RStroke(x + 8, y + 6, 42, 42, 4, G.A(catCol, 0.8), 1.2);
+            LgArt.ShopIcon(i, x + 29, y + 27, 15, this.time);
+            string nm = i < 14 ? LgData.T("shop", g.ShopName, i) : g.ShopName[i];
+            // 分类徽标
+            string cat = g.ShopCat(i);
+            G.RRect(x + 58, y + 8, 34, 15, 3, G.Lerp(catCol, 0xFF120C08, 0.72));
+            G.RStroke(x + 58, y + 8, 34, 15, 3, G.A(catCol, 0.85), 0.9);
+            TC(x + 75, y + 15.5, cat, catCol, 9.5, true, 30);
+            TL(x + 96, y + 15.5, nm, hov ? 0xFFFFF2CE : LgUi.Paper, 13.5, true, w - 186);
+            TL(x + 58, y + 32, cur[c] + " " + LgData.N(g.ShopCost(i)), cc[c], 12, true, 118);
+            string ownS = g.ShopOwned(i);
+            TL(x + 178, y + 32, Tr.F("shop.today", "今日 {0}", LgData.I(g.shopBuy[i]) + "/" + LgData.I(g.ShopLimit[i])), LgUi.Dim, 10.5, false, 92);
+            if (ownS != "") {
+                G.TextL(x + 58, y + 46, "持有 " + ownS, 0xFF9AB098, 10, false);
+            }
+            bool canBuy = g.Cur(c) >= g.ShopCost(i) && g.shopBuy[i] < g.ShopLimit[i];
+            if (LgUi.BtnC(x + w - 82, y + 13, 72, 28, Tr.T("shop.buy", "购买"), canBuy, 2)) { g.Buy(i); Sfx.Coin(); }
+            if (hov) {
+                string subT = cat + " · 售价 " + LgData.N(g.ShopCost(i)) + " " + cur[c] + (ownS != "" ? (" · 持有 " + ownS) : "");
+                string footT = "今日限购：" + LgData.I(g.shopBuy[i]) + "/" + LgData.I(g.ShopLimit[i]) + (canBuy ? " · 点击右侧购买" : (g.shopBuy[i] >= g.ShopLimit[i] ? " · 今日已售罄" : " · 货币不足"));
+                this.SetRichTip(nm, subT, g.ShopDesc(i), footT, catCol, this.mx, this.my);
+            }
         }
-        TL(CX + 20, CY + CH - 20, Tr.F("shop.own", "持有：金币 {0} · 元宝 {1} · 荣誉 {2}", LgData.N(g.gold), LgData.N(g.ingot), LgData.N(g.honor)) + " · " + Tr.F("shop.own2", "贡献 {0}（元宝全部来自游戏内产出，无付费）", LgData.N(g.contrib)), LgUi.Dim, 12, false, CW - 40);
+        TL(CX + 20, CY + CH - 18, Tr.F("shop.own", "持有：金币 {0} · 元宝 {1} · 荣誉 {2}", LgData.N(g.gold), LgData.N(g.ingot), LgData.N(g.honor)) + " · " + Tr.F("shop.own2", "贡献 {0}（元宝全部来自游戏内产出，无付费）", LgData.N(g.contrib)), LgUi.Dim, 11.5, false, CW - 40);
     }
 
     void PageMail() {

@@ -515,6 +515,8 @@ public class LgTrData {
         Tr.T("shop.11", "太阳水 ×5");
         Tr.T("shop.12", "狂暴药剂 ×1");
         Tr.T("shop.13", "破境丹 ×1");
+        Tr.T("shop.14", "铁壁神水 ×1");
+        Tr.T("shop.15", "祝福油 ×1");
         Tr.T("nav.0", "地图挂机");
         Tr.T("nav.1", "地图传送");
         Tr.T("nav.2", "首领巢穴");

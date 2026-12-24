@@ -91,7 +91,7 @@ public partial class LgApp {
 
             y = y + 54;
             TL(x, y + 2, Tr.T("set.recycle", "自动回收"), LgUi.Paper, 14.5, true, lw - 8);
-            string[] opt = new string[] { Tr.T("rec.off", "关闭"), LgData.T("rar", LgData.Rar, 0), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 1)), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 2)), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 3)) };
+            string[] opt = new string[] { Tr.T("rec.off", "关闭"), LgData.T("rar", LgData.Rar, 0), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 1)), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 2)), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 3)), Tr.F("rec.upto", "{0}及以下", LgData.T("rar", LgData.Rar, 4)) };
             int hs = CheckRow(x + lw, y - 6, cw, opt, g.autoRecycle + 1);
             if (hs >= 0) { g.autoRecycle = hs - 1; }
 

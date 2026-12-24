@@ -218,6 +218,11 @@ public class LgDuel {
     public double potVfx;         // 回血药视觉计时
     public double skillVfx;       // 自动技能视觉计时
     public int skillVfxSid = -1;  // 自动技能特效 ID（0..17）
+    public double guardCd;        // 破招格挡冷却
+    public double guardWin;       // 格挡护盾生效窗口
+    public double foeTelegraph;   // 敌方蓄力重击预警倒计时
+    public double guardVfx;       // 格挡护盾视觉计时
+    public double parryVfx;       // 破招反击视觉计时
     public double paraA;          // a 被麻痹剩余秒
     public double paraB;          // b 被麻痹剩余秒
     public bool revA;             // a 已触发涅槃复活
@@ -280,6 +285,14 @@ public class LgDuel {
         this.L(Tr.F("duel.potlog", "【回血】{0} 饮下太阳水，恢复 {1} 点气血", this.a.name, LgData.N(h)), 0xFF7FE08A);
         return true;
     }
+    public bool CastGuard() {
+        if (this.result != 0 || this.guardCd > 0) { return false; }
+        this.guardCd = 6.0;
+        this.guardWin = 1.6;
+        this.guardVfx = 0.65;
+        this.L("【格挡】" + this.a.name + " 架起玄铁护盾，1.6 秒内减伤 70% 并可破招反击！", 0xFF7AD8FF);
+        return true;
+    }
     public static double Hit(LgFighter x, LgFighter y, double mul, KRng rng, bool[] crit) {
         double span = x.mnMax - x.mnMin;
         double r = rng.Unit();
@@ -300,9 +313,13 @@ public class LgDuel {
         if (this.ultVfx > 0) { this.ultVfx = Math.Max(0, this.ultVfx - dt); }
         if (this.potVfx > 0) { this.potVfx = Math.Max(0, this.potVfx - dt); }
         if (this.skillVfx > 0) { this.skillVfx = Math.Max(0, this.skillVfx - dt); }
+        if (this.guardVfx > 0) { this.guardVfx = Math.Max(0, this.guardVfx - dt); }
+        if (this.parryVfx > 0) { this.parryVfx = Math.Max(0, this.parryVfx - dt); }
         if (this.result != 0) { return; }
         this.t = this.t + dt;
         if (this.ultCd > 0) { this.ultCd = Math.Max(0, this.ultCd - dt); }
+        if (this.guardCd > 0) { this.guardCd = Math.Max(0, this.guardCd - dt); }
+        if (this.guardWin > 0) { this.guardWin = Math.Max(0, this.guardWin - dt); }
         if (this.paraA > 0) { this.paraA = Math.Max(0, this.paraA - dt); }
         if (this.paraB > 0) { this.paraB = Math.Max(0, this.paraB - dt); }
         if (this.a.stealthBook && !this.b.antiStealth) {
@@ -359,13 +376,29 @@ public class LgDuel {
         }
         if (this.paraB <= 0 && this.b.burst > 0) {
             this.bb = this.bb - dt;
+            this.foeTelegraph = (this.bb <= 1.6 && this.bb > 0) ? this.bb : 0;
             if (this.bb <= 0) {
                 this.bb = this.b.burstCd;
-                double d = LgDuel.Hit(this.b, this.a, this.b.burst, this.rng, c);
-                this.a.hp = this.a.hp - d; this.lastHitB = d;
-                this.AfterHit(this.b, this.a, d, false);
-                this.L(Tr.F("duel.skill", "{0} 施放技能，重创 {1} {2}", this.b.name, this.a.name, LgData.N(d)), 0xFFFF7A6A);
+                this.foeTelegraph = 0;
+                if (this.guardWin > 0) {
+                    this.guardWin = 0;
+                    this.parryVfx = 0.75;
+                    this.paraB = Math.Max(this.paraB, 1.8);
+                    double d = Math.Max(1, Math.Floor(LgDuel.Hit(this.b, this.a, this.b.burst, this.rng, c) * 0.15));
+                    this.a.hp = this.a.hp - d; this.lastHitB = d;
+                    double cdmg = LgDuel.Hit(this.a, this.b, 1.6 + this.a.extra, this.rng, c);
+                    this.b.hp = this.b.hp - cdmg; this.dmgA = this.dmgA + cdmg; this.lastHitA = cdmg; this.critA = true;
+                    this.AfterHit(this.a, this.b, cdmg, true);
+                    this.L("【破招反击】" + this.a.name + " 精准格挡化解重击并震晕 " + this.b.name + " 1.8 秒，反击造成 " + LgData.N(cdmg) + " 点伤害！", 0xFFFFD04A);
+                } else {
+                    double d = LgDuel.Hit(this.b, this.a, this.b.burst, this.rng, c);
+                    this.a.hp = this.a.hp - d; this.lastHitB = d;
+                    this.AfterHit(this.b, this.a, d, false);
+                    this.L(Tr.F("duel.skill", "{0} 施放技能，重创 {1} {2}", this.b.name, this.a.name, LgData.N(d)), 0xFFFF7A6A);
+                }
             }
+        } else {
+            this.foeTelegraph = 0;
         }
         this.tick = this.tick + dt;
         if (this.tick >= 1.0) {
@@ -382,6 +415,7 @@ public class LgDuel {
             if (this.tb <= 0) {
                 this.tb = this.tb + this.b.speed;
                 double d = LgDuel.Hit(this.b, this.a, 1 + this.b.extra, this.rng, c);
+                if (this.guardWin > 0) { d = Math.Max(1, Math.Floor(d * 0.30)); }
                 this.a.hp = this.a.hp - d; this.lastHitB = d;
                 this.AfterHit(this.b, this.a, d, false);
                 this.L(Tr.F("duel.hit", "{0} 攻击 {1}，造成 {2} 点伤害", this.b.name, this.a.name, LgData.N(d)), 0xFFFF8A7A);

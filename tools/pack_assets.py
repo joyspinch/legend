@@ -49,6 +49,8 @@ def fnv1a32(s: bytes) -> int:
 
 
 def max_dims_for(rel: str) -> tuple[int, int]:
+    if rel == "assets/icon.png":
+        return (64, 64)
     if rel.startswith("assets/icons/"):
         return (128, 128)
     if rel.startswith("assets/portraits/"):
@@ -111,8 +113,8 @@ def main() -> int:
                 continue
             full = os.path.join(root, fn)
             rel = full.replace("\\", "/")
-            # Skip app icon files (embedded as native OS icon resource)
-            if rel in ("assets/icon.png", "assets/icon.ico", "assets/icon.icns"):
+            # Skip binary OS icon containers (.ico/.icns); keep assets/icon.png (64x64) for custom titlebar emblem
+            if rel in ("assets/icon.ico", "assets/icon.icns"):
                 continue
             files.append((rel, full))
     files.sort(key=lambda x: x[0])

@@ -9,7 +9,7 @@ public partial class LgGame {
     public void Save(LgSaveStore st) { this.SaveAt(st, this.clock); }
 
     public void SaveAt(LgSaveStore st, double savedAtClock) {
-        if (!this.SanityAudit()) {
+        if (this.memTampered || !this.CheckMemGuard() || !this.SanityAudit()) {
             this.Toast(Tr.T("anti.mem", "检测到异常数据篡改，已阻止写入污染存档"));
             return;
         }
@@ -29,7 +29,7 @@ public partial class LgGame {
         st.Set("stones", LgGame.D(this.stones)); st.Set("iron", LgGame.D(this.iron)); st.Set("pages", LgGame.D(this.pages)); st.Set("keys", LgGame.D(this.keys));
         st.Set("honor", LgGame.D(this.honor)); st.Set("contrib", LgGame.D(this.contrib)); st.Set("xiuwei", LgGame.D(this.xiuwei));
         st.Set("oils", LgGame.D(this.oils)); st.Set("pills", LgGame.D(this.breakPills)); st.SetInt("wepLuck", this.wepLuck); st.SetInt("enhPity", this.enhFailStreak);
-        st.SetInt("hpPot", this.hpPot); st.SetInt("sunPot", this.sunPot); st.SetInt("atkElixir", this.atkElixir); st.Set("elixirT", LgGame.D(this.elixirT)); st.SetInt("autoPot", this.autoPot ? 1 : 0);
+        st.SetInt("hpPot", this.hpPot); st.SetInt("sunPot", this.sunPot); st.SetInt("atkElixir", this.atkElixir); st.SetInt("defElixir", this.defElixir); st.Set("elixirT", LgGame.D(this.elixirT)); st.Set("defElixirT", LgGame.D(this.defElixirT)); st.SetInt("autoPot", this.autoPot ? 1 : 0);
         // 设置项持久化
         st.SetInt("setHpPct", this.hpPotPct); st.SetInt("setSunPct", this.sunPotPct);
         st.SetInt("setRetreat", this.autoRetreat ? 1 : 0); st.SetInt("setKeepCoef", this.keepCoefMin);
@@ -45,6 +45,7 @@ public partial class LgGame {
         string eq = "";
         for (int i = 0; i < LgData.Slots; i = i + 1) { if (i > 0) { eq = eq + ","; } eq = eq + (this.equip[i] == null ? "-" : this.equip[i].Code()); }
         st.Set("equip", eq); st.Set("slotEnh", LgGame.Join(this.slotEnh));
+        if (this.equipPresets != null && this.equipPresets.Length >= 2) { st.Set("eqPre0", this.equipPresets[0]); st.Set("eqPre1", this.equipPresets[1]); }
         st.Set("bag", LgGame.Items(this.bag)); st.Set("wh", LgGame.Items(this.wh));
         st.Set("skill", LgGame.Join(this.skillLv)); st.Set("skillOn", LgGame.Bits(this.skillOn));
         st.Set("skMode", LgGame.Join(this.skillMode)); st.Set("skBrk", LgGame.Join(this.skillBreak)); st.Set("skRune", LgGame.Join(this.skillRune));
@@ -75,16 +76,20 @@ public partial class LgGame {
         string lc = ""; for (int i = 0; i < 8; i = i + 1) { if (i > 0) { lc = lc + ","; } lc = lc + LgGame.D(this.lairCd[i]); }
         st.Set("lairCd", lc); st.Set("lairFirst", LgGame.Bits(this.lairFirst));
         st.Set("wbNext", LgGame.D(this.wbNext)); st.SetInt("wbSpawn", this.wbSpawn); st.SetInt("wbDone", this.wbDone);
-        st.SetInt("floor", this.floor); st.SetInt("corSwept", this.corSwept ? 1 : 0); st.SetInt("seat", this.seat); st.SetInt("towerTries", this.towerTries);
+        st.SetInt("wbInsp", this.wbInspire); st.Set("wbLast", LgGame.D(this.wbLastDmg)); st.SetInt("wbMile", this.wbMileClaim);
+        st.SetInt("floor", this.floor); st.SetInt("corSwept", this.corSwept ? 1 : 0); st.SetInt("seat", this.seat); st.SetInt("towerTries", this.towerTries); st.SetInt("twMile", this.towerMileClaim);
         st.SetInt("arenaRank", this.arenaRank); st.SetInt("arenaTickets", this.arenaTickets); st.SetInt("arenaWins", this.arenaWins);
+        st.SetInt("arStrk", this.arenaStreak); st.SetInt("arMile", this.arenaMileClaim);
         st.SetInt("escQ", this.escQ); st.Set("escEnd", LgGame.D(this.escEnd)); st.SetInt("escRuns", this.escRuns); st.SetInt("escRobs", this.escRobs);
-        st.SetInt("escRobbed", this.escRobbed ? 1 : 0); st.SetInt("escChecked", this.escChecked ? 1 : 0); st.Set("escReward", LgGame.D(this.escReward));
+        st.SetInt("escRobbed", this.escRobbed ? 1 : 0); st.SetInt("escChecked", this.escChecked ? 1 : 0); st.Set("escReward", LgGame.D(this.escReward)); st.SetInt("escAmb", this.escAmbushNpc);
         st.SetInt("guild", this.guild); st.Set("ownGuild", this.ownGuildName); st.Set("gskill", LgGame.Join(this.gskill)); st.SetInt("donated", this.donated ? 1 : 0);
-        st.SetInt("city", this.cityOwner); st.SetInt("siegeDone", this.siegeDone ? 1 : 0); st.SetInt("taxClaimed", this.taxClaimed ? 1 : 0);
+        st.SetInt("city", this.cityOwner); st.SetInt("siegeDone", this.siegeDone ? 1 : 0); st.SetInt("sgStg", this.siegeStage); st.SetInt("taxClaimed", this.taxClaimed ? 1 : 0);
         st.SetInt("signDays", this.signDays); st.SetInt("signed", this.signed ? 1 : 0);
         string dl = ""; for (int i = 0; i < 5; i = i + 1) { if (i > 0) { dl = dl + ","; } dl = dl + LgGame.D(this.daily[i]); }
         st.Set("daily", dl); st.Set("dailyClaim", LgGame.Bits(this.dailyClaim)); st.Set("chest", LgGame.Bits(this.chestClaim));
-        st.Set("treasure", LgGame.D(this.treasureCount)); st.Set("shopBuy", LgGame.Join(this.shopBuy));
+        st.Set("treasure", LgGame.D(this.treasureCount)); st.SetInt("trPity", this.treasurePity); st.SetInt("trPts", this.treasurePts);
+        st.SetInt("hStance", this.huntStance); st.Set("corBls", LgGame.Join(this.corBless)); st.Set("corOfr", LgGame.Join(this.corOffer)); st.SetInt("corPick", this.corPickOpen ? 1 : 0);
+        st.Set("shopBuy", LgGame.Join(this.shopBuy));
         st.SetInt("secFl", this.secretFloor); st.SetInt("secSw", this.secretSwept ? 1 : 0);
         st.Set("bankOwn", LgGame.Join(this.bankOwner)); st.Set("bankAcc", LgGame.D(this.bankAccrued));
         st.Set("altPer", LgGame.D(this.altarPersonal)); st.Set("altSrv", LgGame.D(this.altarServer));
@@ -140,7 +145,8 @@ public partial class LgGame {
         this.oils = LgGame.P(st.Get("oils", "0")); this.breakPills = LgGame.P(st.Get("pills", "0")); this.wepLuck = Math.Max(0, Math.Min(7, st.GetInt("wepLuck", 0)));
         this.enhFailStreak = Math.Max(0, Math.Min(7, st.GetInt("enhPity", 0)));
         this.hpPot = Math.Max(0, st.GetInt("hpPot", 10)); this.sunPot = Math.Max(0, st.GetInt("sunPot", 3));
-        this.atkElixir = Math.Max(0, st.GetInt("atkElixir", 1)); this.elixirT = LgGame.P(st.Get("elixirT", "0"));
+        this.atkElixir = Math.Max(0, st.GetInt("atkElixir", 1)); this.defElixir = Math.Max(0, st.GetInt("defElixir", 1));
+        this.elixirT = LgGame.P(st.Get("elixirT", "0")); this.defElixirT = LgGame.P(st.Get("defElixirT", "0"));
         this.autoPot = st.GetInt("autoPot", 1) == 1;
         // 设置项恢复
         this.hpPotPct = Math.Max(30, Math.Min(80, st.GetInt("setHpPct", 55)));
@@ -175,6 +181,7 @@ public partial class LgGame {
             this.slotEnh[i] = Math.Max(0, Math.Min(15, this.slotEnh[i]));
             if (this.equip[i] != null) { this.equip[i].enh = 0; }
         }
+        this.equipPresets = new string[] { st.Get("eqPre0", ""), st.Get("eqPre1", "") };
         LgGame.ReadItems(st.Get("bag", ""), this.bag); LgGame.ReadItems(st.Get("wh", ""), this.wh);
         for (int i = 0; i < this.bag.Count; i = i + 1) { this.bag[i].enh = 0; }
         for (int i = 0; i < this.wh.Count; i = i + 1) { this.wh[i].enh = 0; }
@@ -254,17 +261,26 @@ public partial class LgGame {
         for (int i = 0; i < lc.Count && i < 8; i = i + 1) { this.lairCd[i] = LgGame.P(lc[i]); }
         LgGame.ReadBits(st.Get("lairFirst", ""), this.lairFirst);
         this.wbNext = LgGame.P(st.Get("wbNext", "0")); this.wbSpawn = st.GetInt("wbSpawn", 0); this.wbDone = st.GetInt("wbDone", 0);
-        this.floor = st.GetInt("floor", 0); this.corSwept = st.GetInt("corSwept", 0) == 1; this.seat = st.GetInt("seat", 0); this.towerTries = st.GetInt("towerTries", 0);
+        this.wbInspire = Math.Max(0, Math.Min(5, st.GetInt("wbInsp", 0))); this.wbLastDmg = LgGame.P(st.Get("wbLast", "0")); this.wbMileClaim = Math.Max(0, st.GetInt("wbMile", 0));
+        this.floor = st.GetInt("floor", 0); this.corSwept = st.GetInt("corSwept", 0) == 1; this.seat = st.GetInt("seat", 0); this.towerTries = st.GetInt("towerTries", 0); this.towerMileClaim = Math.Max(0, st.GetInt("twMile", 0));
         this.arenaRank = st.GetInt("arenaRank", 999); this.arenaTickets = st.GetInt("arenaTickets", 5); this.arenaWins = st.GetInt("arenaWins", 0);
+        this.arenaStreak = Math.Max(0, st.GetInt("arStrk", 0)); this.arenaMileClaim = Math.Max(0, st.GetInt("arMile", 0));
         this.escQ = st.GetInt("escQ", 0); this.escEnd = LgGame.P(st.Get("escEnd", "0")); this.escRuns = st.GetInt("escRuns", 0); this.escRobs = st.GetInt("escRobs", 0);
-        this.escRobbed = st.GetInt("escRobbed", 0) == 1; this.escChecked = st.GetInt("escChecked", 0) == 1; this.escReward = LgGame.P(st.Get("escReward", "0"));
+        this.escRobbed = st.GetInt("escRobbed", 0) == 1; this.escChecked = st.GetInt("escChecked", 0) == 1; this.escReward = LgGame.P(st.Get("escReward", "0")); this.escAmbushNpc = st.GetInt("escAmb", -1);
         this.guild = st.GetInt("guild", -1); this.ownGuildName = st.Get("ownGuild", ""); LgGame.Split(st.Get("gskill", ""), this.gskill); this.donated = st.GetInt("donated", 0) == 1;
-        this.cityOwner = st.GetInt("city", 2); this.siegeDone = st.GetInt("siegeDone", 0) == 1; this.taxClaimed = st.GetInt("taxClaimed", 0) == 1;
+        this.cityOwner = st.GetInt("city", 2); this.siegeDone = st.GetInt("siegeDone", 0) == 1; this.siegeStage = Math.Max(0, Math.Min(2, st.GetInt("sgStg", 0))); this.taxClaimed = st.GetInt("taxClaimed", 0) == 1;
         this.signDays = st.GetInt("signDays", 0); this.signed = st.GetInt("signed", 0) == 1;
         List<string> dl = st.Get("daily", "").Split(',');
         for (int i = 0; i < dl.Count && i < 5; i = i + 1) { this.daily[i] = LgGame.P(dl[i]); }
         LgGame.ReadBits(st.Get("dailyClaim", ""), this.dailyClaim); LgGame.ReadBits(st.Get("chest", ""), this.chestClaim);
-        this.treasureCount = LgGame.P(st.Get("treasure", "0")); LgGame.Split(st.Get("shopBuy", ""), this.shopBuy);
+        this.treasureCount = LgGame.P(st.Get("treasure", "0"));
+        this.treasurePity = Math.Max(0, Math.Min(50, st.GetInt("trPity", 0)));
+        this.treasurePts = Math.Max(0, st.GetInt("trPts", 0));
+        this.huntStance = Math.Max(0, Math.Min(2, st.GetInt("hStance", 0)));
+        LgGame.Split(st.Get("corBls", ""), this.corBless);
+        LgGame.Split(st.Get("corOfr", ""), this.corOffer);
+        this.corPickOpen = st.GetInt("corPick", 0) == 1;
+        LgGame.Split(st.Get("shopBuy", ""), this.shopBuy);
         this.secretFloor = Math.Max(0, st.GetInt("secFl", 0)); this.secretSwept = st.GetInt("secSw", 0) == 1;
         LgGame.Split(st.Get("bankOwn", ""), this.bankOwner); this.bankAccrued = LgGame.P(st.Get("bankAcc", "0"));
         this.altarPersonal = LgGame.P(st.Get("altPer", "0")); this.altarServer = LgGame.P(st.Get("altSrv", "0"));

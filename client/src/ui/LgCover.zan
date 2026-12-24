@@ -119,14 +119,57 @@ public partial class LgApp {
 
 
     void Offline() {
-        Ui.Dim(0.6);
-        double w = 600; double h = 260; double x = 640 - w / 2; double y = 220;
+        LgGame g = this.g;
+        Ui.Dim(0.65);
+        double w = 640; double h = 368; double x = 640 - w / 2; double y = 172;
         LgUi.Frame(x, y, w, h);
         LgUi.Header(x + 10, y + 10, w - 20, Tr.T("off.title", "离线挂机收益"));
         string ofs = Tr.F("off.away", "你离开了 {0}（上限 12 小时，离线效率 60%）", LgData.Dur(this.offlineSec));
-        G.TextC(640, y + 70, ofs, LgUi.Paper, Tr.Fit(ofs, w - 40, 15, 10), false);
-        LgArt.Wrap(x + 36, y + 100, w - 72, this.offlineText, LgUi.Green, 15, 24);
-        if (LgUi.BtnC(640 - 90, y + h - 60, 180, 42, Tr.T("off.claim", "领取收益"), true, 1)) { this.offlineText = null; this.fx.Confetti(640, 720, 80, 700); Sfx.Coin(); }
+        TC(640, y + 66, ofs, LgUi.Paper, 14.5, false, w - 40);
+        if (g.offLv1 > g.offLv0) {
+            G.RRect(640 - 110, y + 82, 220, 26, 4, 0xFF2E220E);
+            G.RStroke(640 - 110, y + 82, 220, 26, 4, LgUi.Gold, 1.2);
+            TC(640, y + 95, "▲ 等级提升：Lv." + LgData.I(g.offLv0) + " → Lv." + LgData.I(g.offLv1), LgUi.Gold, 13, true, 210);
+        }
+        // 2×3 结构化战报指标卡
+        string[] lbs = new string[] { "击杀怪物", "斩获经验", "斩获金币", "强化石", "掉落装备", "保留入包" };
+        string[] vals = new string[] {
+            LgData.N(g.offKills) + " 只",
+            "+" + LgData.N(g.offExp),
+            "+" + LgData.N(g.offGold),
+            "+" + LgData.N(g.offStones),
+            LgData.I(g.offDrops) + " 件",
+            LgData.I(g.offKept) + " 件"
+        };
+        int[] cols = new int[] { 0xFFFFB27A, 0xFF7AD8FF, 0xFFFFD04A, 0xFFC09AFF, LgUi.Green, 0xFF58E8D0 };
+        double cw = 192; double ch = 72; double gap = 12;
+        double sx0 = x + (w - (cw * 3 + gap * 2)) / 2.0;
+        double sy0 = y + (g.offLv1 > g.offLv0 ? 118 : 96);
+        for (int i = 0; i < 6; i = i + 1) {
+            double cx = sx0 + (i % 3) * (cw + gap);
+            double cy = sy0 + (i / 3) * (ch + 12);
+            G.RGrad(cx, cy, cw, ch, 5, 0xF01C140E, 0xF0110C08);
+            G.RStroke(cx, cy, cw, ch, 5, G.A(cols[i], 0.55), 1.1);
+            TC(cx + cw / 2, cy + 20, lbs[i], LgUi.Dim, 12, false, cw - 16);
+            TC(cx + cw / 2, cy + 48, vals[i], cols[i], 18, true, cw - 16);
+        }
+        int upg = g.UpgradeCount();
+        double by = y + h - 58;
+        if (upg > 0) {
+            if (LgUi.BtnC(640 - 204, by, 196, 42, "一键穿戴更好 (" + LgData.I(upg) + "件)", true, 2)) {
+                int n = g.AutoEquip();
+                this.Toast(Tr.F("bag.equipped", "换上 {0} 件更好的装备", LgData.I(n)));
+                this.fx.Burst(640, 360, 36, LgUi.Green, 260, 3.2);
+                Sfx.Win();
+            }
+            if (LgUi.BtnC(640 + 8, by, 196, 42, Tr.T("off.claim", "领取收益"), true, 1)) {
+                this.offlineText = null; this.fx.Confetti(640, 720, 80, 700); Sfx.Coin();
+            }
+        } else {
+            if (LgUi.BtnC(640 - 96, by, 192, 42, Tr.T("off.claim", "领取收益"), true, 1)) {
+                this.offlineText = null; this.fx.Confetti(640, 720, 80, 700); Sfx.Coin();
+            }
+        }
     }
     // 老板键：伪装成表格
     void BossScreen() {

@@ -9,9 +9,32 @@ public class LegendMain {
         LangData.Register();
         Tr.Init(LgApp.AppId);
         GuiHost host = new GuiHost(Tr.T("game.title", "赤焰远征"), 1280, 720, 16);
-#if MACOS
-        host.OnAppCreated((App a) => { a.SetChromeMode(WindowChromeMode.Native); });
-#endif
+        host.OnAppCreated((App a) => {
+            a.SetChromeMode(WindowChromeMode.Custom);
+            a.SetChromeButtons(false, false, true, true, true);
+            a.SetMinSize(960, 540);
+            a.UseCss(LegendMain.ChromeCss());
+        });
         host.Run(new LgApp());
+    }
+
+    // 暗金黑曜石自定义标题栏样式（与《赤焰远征》顶部古铜金栏及赤焰点缀视觉统一）
+    static string ChromeCss() {
+        return "windowbg { background: #0E0907; }\n"
+            + "titlebar { background: linear-gradient(to bottom, #2A1B11, #140D08); color: #FFECC0; border-bottom: 1 #8A642C; }\n"
+            + "titlebar::brand { color: #FFD04A; }\n"
+            + "titlebar::title { color: #FFF0C8; }\n"
+            + "titlebar::status { color: #C8AA78; }\n"
+            + "titlebar::status-accent { color: #FFD04A; }\n"
+            + "titlebar::cap { color: #D4B47A; }\n"
+            + "titlebar::cap:hover { background: #3E2716; color: #FFF4D2; }\n"
+            + "titlebar::cap:selected { color: #FFD04A; }\n"
+            + "titlebar::cap.danger:hover { background: #A8261E; color: #FFF4E0; }\n"
+            + "button.caption { background: transparent; color: #D4B47A; border: 0; border-radius: 0; }\n"
+            + "button.caption:hover { background: #3E2716; color: #FFF4D2; }\n"
+            + "button.caption:active { background: #56351C; color: #FFD04A; }\n"
+            + "button.caption.selected, button.caption:selected { color: #FFD04A; }\n"
+            + "button.caption.danger:hover { background: #A8261E; color: #FFF4E0; }\n"
+            + "button.caption.danger:active { background: #821B15; color: #FFF4E0; }\n";
     }
 }
