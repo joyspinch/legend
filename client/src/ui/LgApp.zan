@@ -39,6 +39,7 @@ public partial class LgApp : IGuiHostLoop {
     double lastDuelSkillVfx;
     // 背包/仓库双维过滤（rar: -1全部 0~5稀有度；cat: 0全部 1武器 2防具 3饰品 4仅可提升/已锁定）
     int bagRarF = -1; int bagCatF; int whRarF = -1; int whCatF;
+    int bagSubTab; // 0 装备背包 1 材料囊
     // 页面内状态
     int sel = -1; int selWh = -1; double lastBagClickT; int lastBagClickIdx = -1;
     int forgeSlot; int forgeTab; bool forgeProtect; int rankTab; int listPage; int chatTab; int shopTab;
@@ -449,7 +450,7 @@ public partial class LgApp : IGuiHostLoop {
         this.CheckQuest();
         this.g.SyncMemGuard();
         this.saveT = this.saveT + dt;
-        double inv = Math.Max(10, this.g.saveInterval);
+        double inv = Math.Max(60, this.g.saveInterval);
         if (this.g.needImmediateSave || this.saveT >= inv) { this.saveT = 0; this.Save(); }
     }
 
@@ -596,11 +597,12 @@ public partial class LgApp : IGuiHostLoop {
         this.richTipY = y;
     }
     void DrawRichTip() {
-        double w = 276;
-        List<string> blines = this.richTipBody != null && this.richTipBody != "" ? Tr.Wrap(this.richTipBody, w - 24, 12.5) : new List<string>();
+        double w = 296;
+        List<string> blines = this.richTipBody != null && this.richTipBody != "" ? Tr.Wrap(this.richTipBody, w - 28, 12.5) : new List<string>();
         bool hasSub = this.richTipSub != null && this.richTipSub != "";
         bool hasFoot = this.richTipFoot != null && this.richTipFoot != "";
-        double h = 38 + (hasSub ? 18 : 0) + blines.Count * 17 + (hasFoot ? 26 : 6);
+        List<string> flines = hasFoot ? Tr.Wrap(this.richTipFoot, w - 28, 11.0) : new List<string>();
+        double h = 38 + (hasSub ? 18 : 0) + blines.Count * 17 + (hasFoot ? 12 + flines.Count * 15 : 6);
         double x = this.richTipX + 14;
         double y = this.richTipY + 12;
         if (x + w > 1268) { x = this.richTipX - w - 14; }
@@ -627,7 +629,9 @@ public partial class LgApp : IGuiHostLoop {
         yy = yy + blines.Count * 17;
         if (hasFoot) {
             G.Rect(x + 12, yy + 2, w - 24, 1, 0x35C89A42);
-            TL(x + 12, yy + 15, this.richTipFoot, 0xFFFFD87A, 11, true, w - 24);
+            for (int i = 0; i < flines.Count; i = i + 1) {
+                G.TextL(x + 12, yy + 13 + i * 15, flines[i], 0xFFFFD87A, 11, true);
+            }
         }
     }
 
@@ -699,9 +703,10 @@ public partial class LgApp : IGuiHostLoop {
     }
     // 段落：自动缩字号直到不超过 maxLines 行，返回下一行 y
     public static double WrapN(double x, double y, double w, string s, int col, double size, int maxLines) {
+        double safeW = Math.Max(20, w - 4);
         double sz = size;
-        while (sz > 9 && Tr.Wrap(s, w, sz).Count > maxLines) { sz = sz - 0.5; }
-        return LgArt.Wrap(x, y, w, s, col, sz, Math.Floor(sz * 1.38));
+        while (sz > 8.0 && Tr.Wrap(s, safeW, sz).Count > maxLines) { sz = sz - 0.5; }
+        return LgArt.Wrap(x, y, safeW, s, col, sz, Math.Floor(sz * 1.38));
     }
     // 一排复选框：按实际文字宽度依次排列，返回被点中的序号（-1 无）
     public static int CheckRow(double x, double y, double maxW, string[] opts, int on) {
@@ -797,7 +802,7 @@ public partial class LgApp : IGuiHostLoop {
                 G.TextC(x + w - 20, y + 21.5, lk, 0xFFFFB27A, Tr.Fit(lk, 32, 9, 7), true);
             } else {
                 if (i == 0) { this.Badge(x + w - 8, y + 6, this.g.UpgradeCount()); }
-                if (i == 2) { int fn = (this.g.CanEvolveDragon() ? 1 : 0) + ((this.g.spiritStoneS + this.g.spiritStoneM + this.g.spiritStoneL) >= 5 ? 1 : 0); if (fn > 0) { this.Badge(x + w - 8, y + 6, fn); } }
+                if (i == 2) { int fn = (this.g.CanEvolveDragon() ? 1 : 0) + ((this.g.spiritStoneS + this.g.spiritStoneM + this.g.spiritStoneL) >= 5 ? 1 : 0) + ((this.g.CanUpgradeStone(false) || this.g.CanUpgradeStone(true)) ? 1 : 0); if (fn > 0) { this.Badge(x + w - 8, y + 6, fn); } }
                 if (i == 5) { this.Badge(x + w - 8, y + 6, this.g.UnclaimedMail()); }
             }
             if (hov && Ui.clicked) { Ui.clicked = false; Sfx.Tick(); this.Go(p); }
@@ -851,6 +856,23 @@ public partial class LgApp : IGuiHostLoop {
             double yy = my + 24 + i * 18.5;
             G.TextL(x + 10, yy, k[i], LgUi.Dim, 12.5, false);
             G.TextR(x + w - 10, yy, v[i], vc[i], 12.5, true);
+        }
+        if (Ui.Hit(x + 6, sy - 6, w - 12, 160)) {
+            double enhMn = 0; double enhDef = 0; double enhMdef = 0; double enhHp = 0;
+            for (int s = 0; s < LgData.Slots; s = s + 1) {
+                LgItem eq = g.equip[s];
+                int se = g.slotEnh[s];
+                if (eq == null || se <= 0) { continue; }
+                double em = 1.0 + 0.05 * se;
+                enhMn = enhMn + (Math.Floor(eq.MainMax() * em) - Math.Floor(eq.MainMax()));
+                enhDef = enhDef + (Math.Floor(eq.DefMax() * em) - Math.Floor(eq.DefMax()));
+                enhMdef = enhMdef + (Math.Floor(eq.MdefMax() * em) - Math.Floor(eq.MdefMax()));
+                enhHp = enhHp + (Math.Floor(eq.Hp() * em) - Math.Floor(eq.Hp()));
+            }
+            string enhSum = "部位强化（总+" + LgData.I(g.TotalEnh()) + "，共鸣" + LgData.I(g.ResTier()) + "阶）：" + LgData.T("clsstat", LgData.ClsStat, g.cls) + "+" + LgData.N(enhMn) + "、防+" + LgData.N(enhDef) + "、魔防+" + LgData.N(enhMdef) + "、血+" + LgData.N(enhHp) + "，共鸣全属+" + LgData.Pct(g.ResAtkMul()) + "；";
+            string sysSum = "套装全属+" + LgData.Pct(g.EquipSetAtkBonus()) + "、境界攻+" + LgData.I(g.realm * 6) + "%/血+" + LgData.I(g.realm * 8) + "%、宝石(" + LgData.I(g.TotalInlaidGems()) + "/40)共鸣+" + LgData.Pct(g.TotalGemResBonus()) + "、内功Lv." + LgData.I(g.innerLv) + "、龙珠" + LgData.I(g.dragonForm) + "阶、灵石(" + LgData.I(g.hpStoneLv) + "/" + LgData.I(g.mpStoneLv) + ")。";
+            string advSum = "进阶属性：免伤 " + LgData.Pct(f.dr) + " · 破甲 " + LgData.Pct(f.pen) + " · 暴伤 " + LgData.Pct(f.critDmg) + " · 吸血 " + LgData.Pct(f.leech);
+            this.SetRichTip("角色属性与强化加成总览", "悬停查看全身部位强化与各系统生效加成", enhSum + sysSum, advSum, 0xFFFFD87A, this.mx, this.my);
         }
         double cy = sy + 162;
         LgArt.Divider(x + w / 2, cy - 15, w - 28);
@@ -1024,10 +1046,12 @@ public partial class LgApp : IGuiHostLoop {
         else if (s == 4) { this.tourWait = 0.1; }
         else if (s == 5) { this.g.autoRecycle = -1; this.Fast(3600); this.g.autoRecycle = 1; this.Go(PBag); this.mx = CX + 270 + 23; this.my = CY + 88 + 23; this.tourWait = 0.6; }
         else if (s == 50) { }
-        else if (s == 6) { this.Shot("lg-04-bag"); this.mx = 0; this.my = 0; this.g.AutoEquip(); this.g.RecycleBag(1); this.Go(0); this.tourWait = 2.0; this.tourStep = 60; }
+        else if (s == 6) { this.Shot("lg-04-bag"); this.bagSubTab = 1; this.mx = 0; this.my = 0; this.tourWait = 0.3; this.tourStep = 61; }
+        else if (s == 61) { this.Shot("lg-04b-bagmat"); this.bagSubTab = 0; this.g.AutoEquip(); this.g.RecycleBag(1); this.Go(0); this.tourWait = 2.0; this.tourStep = 60; }
         else if (s == 60) { this.Shot("lg-05-hunt-1h"); this.Go(PForge); this.tourWait = 0.5; this.tourStep = 7; }
         else if (s == 7) { this.Shot("lg-06-forge"); this.forgeTab = 4; this.tourWait = 0.3; this.tourStep = 83; }
-        else if (s == 83) { this.Shot("lg-06b-rune"); this.forgeTab = 0; this.Go(0); this.g.FightMapBoss(this.g.map); this.duelShow = true; this.tourWait = 2.5; this.tourStep = 8; }
+        else if (s == 83) { this.Shot("lg-06b-rune"); this.forgeTab = 7; this.tourWait = 0.3; this.tourStep = 94; }
+        else if (s == 94) { this.Shot("lg-06c-stone"); this.forgeTab = 0; this.Go(0); this.g.FightMapBoss(this.g.map); this.duelShow = true; this.tourWait = 2.5; this.tourStep = 8; }
         else if (s == 8) { this.Shot("lg-07-duel"); this.g.RunDuel(); this.tourWait = 0.5; }
         else if (s == 9) { this.Shot("lg-08-duel-end"); this.duelShow = false; this.g.duel = null; this.Go(1); this.tourWait = 0.5; }
         else if (s == 10) { this.Shot("lg-09-maps"); this.Go(2); this.tourWait = 0.5; }

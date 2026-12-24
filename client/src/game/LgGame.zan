@@ -91,6 +91,14 @@ public partial class LgGame {
     [Protected] public int wbCore;            // 世界首领第 1 名内丹（上限 50，全属性 +0.5%/枚）
     [Protected] public int legendOre;         // 传说矿石
     [Protected] public int legendCultLv;      // 传说培养等级
+    public int hpStoneLv;                     // 气血石阶数（0..10）
+    public int mpStoneLv;                     // 魔血石阶数（0..10）
+    public int hpStoneKills;                  // 气血石本阶打怪淬炼计数
+    public int mpStoneKills;                  // 魔血石本阶打怪淬炼计数
+    public double hpStoneSec;                 // 气血石本阶温养时长（秒）
+    public double mpStoneSec;                 // 魔血石本阶温养时长（秒）
+    public int stoneUpToday;                  // 今日灵石升阶次数（上限 1/天）
+    public double stonePulseT;                // 战斗中灵石每 4 秒脉动计时器
     public bool tourUnlockAll;    // 仅 LG_TOUR 截图巡检用
     public int[] wuxingLv;        // 五行修炼等级（金/木/水/火/土）
     [Protected] public double wuxingDust;     // 五行碎片
@@ -232,6 +240,7 @@ public partial class LgGame {
         if (this.level < 1 || this.level > 200 || this.rb < 0 || this.rb > 8 || this.realm < 0 || this.realm > LgData.RealmLv.Length) { return false; }
         if (this.gold < 0 || this.ingot < 0 || this.stones < 0 || this.iron < 0 || this.xiuwei < 0 || this.gemDust < 0) { return false; }
         if (this.dragonForm < 0 || this.dragonForm > 9 || this.legendOre < 0 || this.legendCultLv < 0 || this.rankTitleLv < 0 || this.rankTitleLv >= LgData.RankTitle.Length) { return false; }
+        if (this.hpStoneLv < 0 || this.hpStoneLv > StoneMaxLv || this.mpStoneLv < 0 || this.mpStoneLv > StoneMaxLv || this.hpStoneKills < 0 || this.mpStoneKills < 0 || this.hpStoneSec < 0 || this.mpStoneSec < 0 || this.stoneUpToday < 0) { return false; }
         if (this.rebirthProof < 0 || this.tribProof < 0 || this.tmapScroll < 0 || this.spiritStoneS < 0 || this.spiritStoneM < 0 || this.spiritStoneL < 0 || this.wbCore < 0 || this.wbCore > 50) { return false; }
         if (this.wuxingDust < 0 || this.atlasPts < 0 || this.noblePts < 0) { return false; }
         if (this.recycleMode < 0 || this.recycleMode > 4) { return false; }
@@ -316,13 +325,15 @@ public partial class LgGame {
     public double SunPotPrice() { return Math.Floor(800 * (1 + this.level / 10.0)); }
     public double ElixirPrice() { return Math.Floor(1800 * (1 + this.level / 10.0)); }
     public double DefElixirPrice() { return Math.Floor(1600 * (1 + this.level / 10.0)); }
-    // 药水缓释回复倍率：内功心法(+0.5%/级)、境界(+4%/境)、五行木(+50%木生机)共同提升红蓝药效
+    // 药水缓释回复倍率：内功心法(+0.5%/级)、境界(+4%/境)、五行木(+50%木生机) + 气血石(+2.5%/阶) / 魔血石(+3.0%/阶)
     public double PotHealBonus() { return 1.0 + this.innerLv * 0.005 + this.realm * 0.04 + this.WuxingVal(1) * 0.5; }
+    public double HpPotHealBonus() { return this.PotHealBonus() + this.hpStoneLv * 0.025; }
+    public double MpPotHealBonus() { return this.PotHealBonus() + this.mpStoneLv * 0.030; }
     public bool DrinkHpPot(bool silent) {
         if (this.hpPot <= 0) { if (!silent) { this.Toast(Tr.T("toast.nohppot", "金创药不足，可在挂机栏或商店购入")); } return false; }
         if (this.hp >= this.me.maxHp || this.hpPotCd > 0) { return false; }
         this.hpPot = this.hpPot - 1; this.hpPotCd = 4.0;
-        double bonus = this.PotHealBonus();
+        double bonus = this.HpPotHealBonus();
         double hot = Math.Max(1.0, Math.Floor(this.me.maxHp * 0.08 * bonus));
         this.hotRem = Math.Min(this.me.maxHp * 0.16 * bonus, this.hotRem + hot);
         this.hotT = 8.0; this.hotTick = 0.5;
@@ -333,7 +344,7 @@ public partial class LgGame {
         if (this.mpPot <= 0) { if (!silent) { this.Toast("魔法药不足，可在挂机栏或商店购入"); } return false; }
         if (this.mp >= this.me.maxMp || this.mpPotCd > 0) { return false; }
         this.mpPot = this.mpPot - 1; this.mpPotCd = 3.5;
-        double bonus = this.PotHealBonus();
+        double bonus = this.MpPotHealBonus();
         double hot = Math.Max(1.0, Math.Floor(this.me.maxMp * 0.10 * bonus));
         this.mpHotRem = Math.Min(this.me.maxMp * 0.20 * bonus, this.mpHotRem + hot);
         this.mpHotT = 6.0; this.mpHotTick = 0.5;
@@ -594,7 +605,8 @@ public partial class LgGame {
         double gemRes = this.TotalGemResBonus();
         double longTermMul = this.CodexBarrelBonus() + this.dragonForm * 0.035 + this.NobleRank() * 0.025 + this.rankTitleLv * 0.015 + this.wbCore * 0.005 + this.EquipSetAtkBonus();
         double am = 1 + 0.004 * this.CodexCount() + this.GuildSkillAtk() + this.ResAtkMul() + gemRes + 0.06 * this.realm + this.WuxingVal(0) + longTermMul;
-        double hm = 1 + 0.003 * this.MonCodexCount() + this.GuildSkillHp() + this.ResAtkMul() + gemRes + 0.08 * this.realm + this.WuxingVal(1) + longTermMul;
+        double stRes = this.StoneResBonus();
+        double hm = 1 + 0.003 * this.MonCodexCount() + this.GuildSkillHp() + this.ResAtkMul() + gemRes + 0.08 * this.realm + this.WuxingVal(1) + longTermMul + stRes;
         if (this.elixirT > 0) { am = am + 0.20; crit = crit + 0.10; }
         if (this.GuildBuffActive()) { am = am + 0.10; }
         if (this.title >= 0) { am = am + LgData.TitleAtk[this.title]; hm = hm + LgData.TitleHp[this.title]; }
@@ -606,7 +618,7 @@ public partial class LgGame {
         f.mnMin = Math.Floor(mn0 * am); f.mnMax = Math.Floor(mx0 * am);
         f.defMin = Math.Floor(d0); f.defMax = Math.Floor(d1); f.mdefMin = Math.Floor(m0); f.mdefMax = Math.Floor(m1);
         f.maxHp = Math.Floor(hpv * hm); f.hp = f.maxHp;
-        f.maxMp = Math.Floor((this.cls == 1 ? 45 + L * 9.5 : (this.cls == 2 ? 38 + L * 7.5 : 30 + L * 4.5)) * rm * (1 + 0.05 * this.realm));
+        f.maxMp = Math.Floor((this.cls == 1 ? 45 + L * 9.5 : (this.cls == 2 ? 38 + L * 7.5 : 30 + L * 4.5)) * rm * (1 + 0.05 * this.realm + stRes));
         f.luck = luck; f.crit = Math.Min(0.85, crit);
         f.critDmg = critDmg; f.pen = Math.Min(0.55, pen); f.leech = Math.Min(0.35, leech); f.thorns = Math.Min(0.35, thorns);
         f.paraChance = Math.Min(0.30, para); f.stealthBook = stealthB; f.reviveBook = reviveB;
@@ -1254,6 +1266,21 @@ public partial class LgGame {
                 if (d > 0) { this.Damage(t, d, false, true); }
             }
         }
+        // 血魔灵石每 4 秒微弱脉动（克制续航：气血石 0.08%/阶+2/阶，魔血石 0.10%/阶+1.5/阶，不替代药水）
+        if (this.hpStoneLv > 0 || this.mpStoneLv > 0) {
+            this.stonePulseT = this.stonePulseT + dt;
+            if (this.stonePulseT >= 4.0) {
+                this.stonePulseT = this.stonePulseT - 4.0;
+                if (this.hpStoneLv > 0 && this.hp < this.me.maxHp) {
+                    double sh = Math.Floor(this.me.maxHp * (0.0008 * this.hpStoneLv) + this.hpStoneLv * 2.0);
+                    if (sh > 0) { this.hp = Math.Min(this.me.maxHp, this.hp + sh); }
+                }
+                if (this.mpStoneLv > 0 && this.mp < this.me.maxMp) {
+                    double sm = Math.Floor(this.me.maxMp * (0.0010 * this.mpStoneLv) + this.mpStoneLv * 1.5);
+                    if (sm > 0) { this.mp = Math.Min(this.me.maxMp, this.mp + sm); }
+                }
+            }
+        }
         // 经典 1.76 慢回复：战斗中不回血、极微回蓝；脱战满 6 秒后才极缓慢自然回复，主要依赖药水补给
         if (inCombat) {
             this.outCombatT = 0;
@@ -1261,8 +1288,8 @@ public partial class LgGame {
         } else {
             this.outCombatT = this.outCombatT + dt;
             if (this.outCombatT >= 6.0) {
-                this.hp = Math.Min(this.me.maxHp, this.hp + this.me.maxHp * 0.0035 * dt);
-                this.mp = Math.Min(this.me.maxMp, this.mp + this.me.maxMp * 0.005 * dt);
+                this.hp = Math.Min(this.me.maxHp, this.hp + this.me.maxHp * 0.0035 * (1.0 + this.hpStoneLv * 0.05) * dt);
+                this.mp = Math.Min(this.me.maxMp, this.mp + this.me.maxMp * 0.005 * (1.0 + this.mpStoneLv * 0.05) * dt);
             }
         }
     }
@@ -1366,6 +1393,8 @@ public partial class LgGame {
         double xp = Math.Max(1, Math.Floor((5 + 0.85 * Math.Pow(ml, 1.38)) * (1 + 0.08 * this.rb) * (1 + this.GuildSkillExp()) * lvMul * feverMul * affExp));
         double g = Math.Floor((2 + ml * 1.3) * (0.8 + this.rng.Unit() * 0.4) * feverMul * affGold);
         this.kills = this.kills + 1; this.sessKills = this.sessKills + 1; this.sessExp = this.sessExp + xp; this.sessGold = this.sessGold + g;
+        if (this.hpStoneLv < StoneMaxLv) { this.hpStoneKills = this.hpStoneKills + 1; }
+        if (this.mpStoneLv < StoneMaxLv) { this.mpStoneKills = this.mpStoneKills + 1; }
         this.cnt[0] = this.kills;
         this.monKills[m.kind] = this.monKills[m.kind] + 1;
         if (this.monKills[m.kind] == 200) { this.dirty = true; this.Toast(Tr.F("toast.moncodex", "怪物图鉴点亮：{0}", LgData.MonName(m.kind))); }
@@ -1446,6 +1475,8 @@ public partial class LgGame {
         if (this.clock > this.maxClock) { this.maxClock = this.clock; }
         this.playTime = this.playTime + dt;
         this.wuxingPoolSec = Math.Min(86400.0 * 7.0, this.wuxingPoolSec + dt);
+        if (this.hpStoneLv < StoneMaxLv) { this.hpStoneSec = Math.Min(200000.0, this.hpStoneSec + dt); }
+        if (this.mpStoneLv < StoneMaxLv) { this.mpStoneSec = Math.Min(200000.0, this.mpStoneSec + dt); }
         this.TickHunt(dt);
         this.TickSys(dt);
         this.TickWorld(dt);
@@ -1470,9 +1501,15 @@ public partial class LgGame {
         double cap = 12 * 3600;
         if (sec > cap) { sec = cap; }
         this.wuxingPoolSec = Math.Min(86400.0 * 7.0, this.wuxingPoolSec + sec);
+        double stSec = Math.Min(sec * 0.5, 6.0 * 3600.0);
+        if (this.hpStoneLv < StoneMaxLv) { this.hpStoneSec = Math.Min(200000.0, this.hpStoneSec + stSec); }
+        if (this.mpStoneLv < StoneMaxLv) { this.mpStoneSec = Math.Min(200000.0, this.mpStoneSec + stSec); }
         this.OfflineLivingWorld(sec);
         double per = this.KillSeconds();
         int n = (int)Math.Floor(sec / per * 0.6);
+        int stK = (int)Math.Floor(n * 0.5);
+        if (this.hpStoneLv < StoneMaxLv) { this.hpStoneKills = this.hpStoneKills + stK; }
+        if (this.mpStoneLv < StoneMaxLv) { this.mpStoneKills = this.mpStoneKills + stK; }
         int ml = LgData.MonLv(this.map, 1);
         double xp = n * Math.Max(1, Math.Floor((5 + 0.85 * Math.Pow(ml, 1.38)) * (1 + 0.08 * this.rb) * (1 + this.GuildSkillExp()) * this.ExpLevelMul(ml)));
         double g = n * (2 + ml * 1.3);

@@ -152,7 +152,7 @@ public class LgData {
         if (oi == 5) { return "解锁：勋章 · 五行碎片 · 极品「暴伤+12%」（开放神话）"; }
         if (oi == 6) { return "解锁：宝玉 · 灵石 · 系数≤150%（全部位开放）"; }
         if (oi <= 9) { return "开放 160% 绝世系数 · 极品「吸血+3%」· 传说矿/钥匙"; }
-        return "仙魔全词条 · 极品「防麻痹/防隐身」· 160% 绝世神装";
+        return "掉落 " + LgData.I(LgData.MapRb[m]) + "转神装 · 极品「防麻痹/防隐身」· 160% 绝世系数";
     }
     public static string ItemName(int slot, int il, int cls) {
         string t = LgData.T("tier", LgData.Tier, LgData.TierOf(il));

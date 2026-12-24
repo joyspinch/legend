@@ -99,9 +99,16 @@ public partial class LgApp {
     void PageBag(bool wh) {
         LgGame g = this.g;
         List<LgItem> list = wh ? g.wh : g.bag;
-        LgUi.Header(CX + 10, CY + 8, CW - 20, wh ? Tr.F("bag.whhead", "仓库（{0}）· 点击取回背包", LgData.I(g.wh.Count) + "/80") : Tr.F("bag.head", "背包（{0}）· 左键选中 · 右键快速穿戴", LgData.I(g.bag.Count) + "/80"));
+        if (wh) {
+            LgUi.Header(CX + 10, CY + 8, CW - 20, Tr.F("bag.whhead", "仓库（{0}）· 点击取回背包", LgData.I(g.wh.Count) + "/80"));
+        } else {
+            LgUi.Header(CX + 10, CY + 8, CW - 204, this.bagSubTab == 0 ? Tr.F("bag.head", "背包（{0}）· 左键选中 · 右键快速穿戴", LgData.I(g.bag.Count) + "/80") : "材料囊 · 残页/矿石/药水与积分总览");
+            if (LgUi.Tab(CX + CW - 188, CY + 8, 86, 30, "装备背包", this.bagSubTab == 0)) { this.bagSubTab = 0; Sfx.Tick(); }
+            if (LgUi.Tab(CX + CW - 98, CY + 8, 88, 30, "材料囊", this.bagSubTab == 1)) { this.bagSubTab = 1; Sfx.Tick(); }
+        }
         this.EquipDoll(CX + 24, CY + 56);
         double gx = CX + 270; double gy = CY + 88; double cs = 46;
+        if (!wh && this.bagSubTab == 1) { this.PageBagMaterials(gx); return; }
         // 双维过滤栏：稀有度 + 部位/状态
         int rarF = wh ? this.whRarF : this.bagRarF;
         int catF = wh ? this.whCatF : this.bagCatF;
@@ -190,10 +197,105 @@ public partial class LgApp {
         }
     }
 
-    // 物品提示框（支持与当前已装备同部位双卡并排对比）
+    // 背包子页签：材料囊（统一查看技能残页、锻造矿石、突破证明、灵石、药水与积分库存）
+    void PageBagMaterials(double gx) {
+        LgGame g = this.g;
+        int runeTotal = 0;
+        for (int r = 0; r < g.runes.Length; r = r + 1) { runeTotal = runeTotal + g.runes[r]; }
+        string[] names = new string[] {
+            "技能残页", "强化石", "黑铁矿",
+            "祝福油", "破境丹", "传说矿石",
+            "寻宝钥匙", "藏宝图", "宝石碎片",
+            "五行碎片", "转生证明", "渡劫证明",
+            "小灵石", "中灵石", "大灵石",
+            "世界内丹", "1#~14#符文", "荣誉点",
+            "行会贡献", "圣灵积分", "金创药",
+            "魔法药", "太阳水", "狂暴/铁壁"
+        };
+        string[] vals = new string[] {
+            LgData.N(g.pages), LgData.N(g.stones), LgData.N(g.iron),
+            LgData.N(g.oils), LgData.N(g.breakPills), LgData.N(g.legendOre),
+            LgData.N(g.keys), LgData.I(g.tmapScroll), LgData.I(g.gemDust),
+            LgData.N(g.wuxingDust), LgData.I(g.rebirthProof), LgData.I(g.tribProof),
+            LgData.I(g.spiritStoneS), LgData.I(g.spiritStoneM), LgData.I(g.spiritStoneL),
+            LgData.I(g.wbCore) + "/50", LgData.I(runeTotal), LgData.N(g.honor),
+            LgData.N(g.contrib), LgData.N(g.atlasPts), LgData.I(g.hpPot),
+            LgData.I(g.mpPot), LgData.I(g.sunPot), LgData.I(g.atkElixir) + "/" + LgData.I(g.defElixir)
+        };
+        string[] subs = new string[] {
+            "技能升级与突破", "12部位永久强化", "升阶/打孔/灵石",
+            "武器幸运祝福", "境界瓶颈突破", "龙珠/洗炼/灵石",
+            "秘境寻宝抽奖", "野外挖宝卷轴", "10枚凝炼1级宝石",
+            "五行修炼材料", "角色转生凭证", "高阶破境与转生",
+            "龙珠初级喂养", "龙珠中级喂养", "龙珠高级喂养",
+            "全属+0.5%/枚", "符文之语3合1", "竞技场与回收",
+            "行会技能与祈福", "圣灵图谱升阶", "8秒纯缓释回血",
+            "6秒纯缓释回蓝", "急救回血+护盾", "10分钟攻防神水"
+        };
+        string[] srcs = new string[] {
+            "来源：野外挂机、首领掉落、寻宝与每日福利；前往「技能」页消耗。",
+            "来源：野外挂机、装备回收与首领掉落；前往「铁匠铺·部位强化」使用。",
+            "来源：高阶挂机、回收材料模式、商店与首领；用于升阶、保级、打孔与血魔灵石。",
+            "来源：地图首领、首领巢穴或铁匠铺金币购买；用于武器幸运+1~+7。",
+            "来源：首领掉落、商店或每日福利；用于「转生与境界」页破境。",
+            "来源：高阶地图、世界首领与巢穴；用于龙珠进化、传说培养、重铸天赋与血魔灵石。",
+            "来源：高阶地图稀有掉落、地精、每日福利与商店；前往「寻宝」页使用。",
+            "来源：首领巢穴与活动掉落；用于野外挖宝获取稀有奖励。",
+            "来源：回收材料模式与活动；前往「宝石」页每 10 枚凝炼 1 级宝石。",
+            "来源：高阶地图挂机、带天赋装备回收；前往「内功·五行」页修炼。",
+            "来源：首领巢穴高阶首领掉落；前往「转生与境界」页完成转生。",
+            "来源：高阶首领巢穴与世界首领掉落；用于高阶破境与高转生。",
+            "来源：高阶地图挂机与巢穴掉落；前往「铁匠铺·符文之语」喂养龙珠。",
+            "来源：首领巢穴与英灵塔掉落；前往「铁匠铺·符文之语」喂养龙珠。",
+            "来源：高阶首领与寻宝获取；前往「铁匠铺·符文之语」喂养龙珠。",
+            "来源：世界首领排名第 1 奖励；每枚永久提升全属性 +0.5%（上限 50 枚）。",
+            "来源：中阶以上地图挂机与首领；前往「铁匠铺·符文之语」3合1并进化龙珠。",
+            "来源：竞技场与装备回收荣誉模式；用于商店兑换或称号体系。",
+            "来源：行会捐献与任务；前往「行会」页升级行会技能。",
+            "来源：高阶地图挂机与图鉴玩法；前往「图鉴·圣灵图谱」升阶。",
+            "来源：挂机掉落、商店或快捷栏购入；战斗中 8 秒缓慢回血（受气血石/内功/境界加成）。",
+            "来源：挂机掉落、商店或快捷栏购入；战斗中 6 秒缓慢回蓝（受魔血石/内功/境界加成）。",
+            "来源：首领掉落、商店或快捷栏购入；危急时刻瞬间回血 40% 并附带 15% 护盾。",
+            "来源：商店与快捷栏购入；10 分钟大幅提升主属性/暴击或双防/免伤。"
+        };
+        int[] cols = new int[] {
+            0xFF8AD8FF, 0xFF9ACBFF, 0xFFAAB8C8,
+            0xFF7FE08A, 0xFF7AD8FF, 0xFFFFB27A,
+            0xFFFFD04A, 0xFFE8B86A, 0xFF58E8D0,
+            0xFF8AE0C0, 0xFFFFD87A, 0xFFFF9A6A,
+            0xFF7AC8FF, 0xFF68B8FF, 0xFFFFC85A,
+            0xFFFF7A5A, 0xFFFFD878, 0xFFFFB87A,
+            0xFF9AE0A8, 0xFFD0A8FF, 0xFFFF7A6A,
+            0xFF68B8FF, 0xFFFFD04A, 0xFFFF9A5A
+        };
+        double cw = 148; double rh = 54; double gapX = 8; double gapY = 6;
+        double y0 = CY + 46;
+        for (int i = 0; i < 24; i = i + 1) {
+            int col = i % 3; int row = i / 3;
+            double cx = gx + col * (cw + gapX);
+            double cy = y0 + row * (rh + gapY);
+            bool hov = Ui.Hit(cx, cy, cw, rh);
+            G.RGrad(cx, cy, cw, rh, 5, hov ? 0xFF281D14 : 0xFF17110C, 0xFF100B08);
+            G.RStroke(cx, cy, cw, rh, 5, hov ? cols[i] : 0xFF423224, hov ? 1.3 : 1.0);
+            G.Rect(cx + 2, cy + 8, 3, rh - 16, cols[i]);
+            TL(cx + 10, cy + 16, names[i], cols[i], 12.5, true, 78);
+            TR(cx + cw - 8, cy + 16, vals[i], 0xFFFFF4D8, 13, true, 64);
+            TL(cx + 10, cy + 37, subs[i], LgUi.Dim, 10.5, false, cw - 18);
+            if (hov) {
+                this.SetRichTip(names[i] + "（当前 " + vals[i] + "）", subs[i], srcs[i], "提示：背包顶部可随时在「装备背包」与「材料囊」之间切换", cols[i], this.mx, this.my);
+            }
+        }
+        double by = CY + CH - 48;
+        if (LgUi.BtnC(gx, by, 108, 32, "去升级技能", true, 2)) { this.Go(15); }
+        if (LgUi.BtnC(gx + 116, by, 108, 32, "去铁匠铺", true, 1)) { this.Go(PForge); }
+        if (LgUi.Btn(gx + 232, by, 108, 32, "去镶嵌宝石", true)) { this.Go(16); }
+        if (LgUi.Btn(gx + 348, by, 112, 32, "去破境/转生", true)) { this.Go(13); }
+    }
+
+    // 物品提示框（支持与当前已装备同部位双卡并排对比，内联显示部位强化加成）
     void ItemTip(LgItem it, double x, double y, bool cmp) {
         LgGame g = this.g;
-        double w = 264; double w2 = 244; double gap = 6;
+        double w = 278; double w2 = 258; double gap = 6;
         int ts = g.TargetSlot(it);
         LgItem cur = null;
         if (cmp && g.showCompareTip) { cur = g.equip[ts]; if (cur == it) { cur = null; } }
@@ -201,9 +303,9 @@ public partial class LgApp {
         bool showSlotEnh = se > 0 && (it.cls == g.cls || (it.slot != 0 && it.slot != 2));
         bool showSetHint = it.rar >= 2;
         List<string> ln = new List<string>(); List<int> lc = new List<int>();
-        this.TipStats(it, ln, lc, cur);
+        this.TipStatsWithEnh(it, ln, lc, cur, showSlotEnh ? se : 0);
         List<string> ln2 = new List<string>(); List<int> lc2 = new List<int>();
-        if (cur != null) { this.TipStats(cur, ln2, lc2, null); }
+        if (cur != null) { this.TipStatsWithEnh(cur, ln2, lc2, null, se); }
         double h = 92 + ln.Count * 18 + (showSlotEnh ? 18 : 0) + (showSetHint ? 17 : 0) + (cmp ? 24 : 0);
         double h2 = cur != null ? 106 + ln2.Count * 18 : 0;
         double maxH = Math.Max(h, h2);
@@ -228,7 +330,7 @@ public partial class LgApp {
         double sy = y + 70;
         for (int i = 0; i < ln.Count; i = i + 1) { TL(x + 12, sy + i * 18, ln[i], lc[i], 13, false, w - 24); }
         sy = sy + ln.Count * 18;
-        if (showSlotEnh) { TL(x + 12, sy + 2, Tr.F("item.slotenh", "该部位永久强化 +{0}（换装保留）", LgData.I(se)), 0xFF7AD8FF, 11, true, w - 24); sy = sy + 18; }
+        if (showSlotEnh) { TL(x + 12, sy + 2, "部位永久强化 +" + LgData.I(se) + "（全属 +" + LgData.I(se * 5) + "% · 换装保留）", 0xFF7AD8FF, 11, true, w - 24); sy = sy + 18; }
         if (showSetHint) { TL(x + 12, sy + 1, "套装：计入 " + LgData.T("rar", LgData.Rar, it.rar) + " 4/8/10/12 件共鸣", G.A(rc, 0.9), 10.5, false, w - 24); sy = sy + 17; }
         G.Rect(x + 12, sy - 4, w - 24, 1, 0x35C89A42);
         TL(x + 12, sy + 6, Tr.F("item.score", "评分 {0}  回收 {1} 金", LgData.N(it.Score()), LgData.N(it.RecycleGold())) + (it.RecycleGem() > 0 ? (" · 元宝 +" + LgData.I(it.RecycleGem())) : ""), LgUi.Dim, 11, false, w - 24);
@@ -244,7 +346,7 @@ public partial class LgApp {
             G.RGrad(x2, y, w2, h2, 7, 0xF516110D, 0xF50A0705);
             G.RGrad(x2 + 1, y + 1, w2 - 2, 22, 6, 0xFF3A2814, 0x0016110D);
             G.RStroke(x2, y, w2, h2, 7, 0xFF8A6838, 1.3);
-            TL(x2 + 12, y + 13, Tr.T("item.equipped", "当前已装备"), LgUi.Gold, 11, true, w2 - 24);
+            TL(x2 + 12, y + 13, Tr.T("item.equipped", "当前已装备") + (se > 0 ? (" · 部位+" + LgData.I(se)) : ""), LgUi.Gold, 11, true, w2 - 24);
             LgArt.ItemIcon(cur.slot, cur.rar, cur.cls, x2 + 28, y + 48, 0.88, this.time);
             TL(x2 + 52, y + 38, cur.FullName(), rc2, 13.5, true, w2 - 62);
             TL(x2 + 52, y + 56, LgData.T("rar", LgData.Rar, cur.rar) + " · " + Tr.F("item.il", "物等 {0}", LgData.I(cur.il)) + " · " + LgData.I(cur.coef) + "%", LgUi.Dim, 10.5, false, w2 - 62);
@@ -253,12 +355,29 @@ public partial class LgApp {
             TL(x2 + 12, y + h2 - 12, Tr.F("item.score", "评分 {0}  回收 {1} 金", LgData.N(cur.Score()), LgData.N(cur.RecycleGold())) + (cur.RecycleGem() > 0 ? (" · 元宝 +" + LgData.I(cur.RecycleGem())) : ""), LgUi.Dim, 11, false, w2 - 24);
         }
     }
+    string EnhTagRange(double lo, double hi, int se) {
+        if (se <= 0) { return ""; }
+        double em = 1.0 + 0.05 * se;
+        double dLo = Math.Floor(lo * em) - Math.Floor(lo);
+        double dHi = Math.Floor(hi * em) - Math.Floor(hi);
+        if (dLo <= 0 && dHi <= 0) { return ""; }
+        return "（强+" + LgData.N(dLo) + "~" + LgData.N(dHi) + "）";
+    }
+    string EnhTagVal(double v, int se) {
+        if (se <= 0) { return ""; }
+        double dv = Math.Floor(v * (1.0 + 0.05 * se)) - Math.Floor(v);
+        if (dv <= 0) { return ""; }
+        return "（强+" + LgData.N(dv) + "）";
+    }
     void TipStats(LgItem it, List<string> ln, List<int> lc, LgItem cur) {
+        this.TipStatsWithEnh(it, ln, lc, cur, 0);
+    }
+    void TipStatsWithEnh(LgItem it, List<string> ln, List<int> lc, LgItem cur, int se) {
         string st = LgData.T("clsstat", LgData.ClsStat, it.cls);
-        if (it.MainMax() > 0) { ln.Add(st + " " + LgData.Rng2(it.MainMin(), it.MainMax()) + this.Delta(it.MainMax(), cur == null ? 0 : cur.MainMax())); lc.Add(this.DeltaCol(0xFFFFC07A, it.MainMax(), cur == null ? 0 : cur.MainMax())); }
-        if (it.DefMax() > 0) { ln.Add(Tr.T("stat.def", "防御") + " " + LgData.Rng2(it.DefMin(), it.DefMax()) + this.Delta(it.DefMax(), cur == null ? 0 : cur.DefMax())); lc.Add(this.DeltaCol(0xFF9ACBFF, it.DefMax(), cur == null ? 0 : cur.DefMax())); }
-        if (it.MdefMax() > 0) { ln.Add(Tr.T("stat.mdef", "魔防") + " " + LgData.Rng2(it.MdefMin(), it.MdefMax()) + this.Delta(it.MdefMax(), cur == null ? 0 : cur.MdefMax())); lc.Add(this.DeltaCol(0xFFC09AFF, it.MdefMax(), cur == null ? 0 : cur.MdefMax())); }
-        if (it.Hp() > 0) { ln.Add(Tr.T("stat.hp", "生命") + " +" + LgData.N(it.Hp()) + this.Delta(it.Hp(), cur == null ? 0 : cur.Hp())); lc.Add(this.DeltaCol(0xFFFF8A7A, it.Hp(), cur == null ? 0 : cur.Hp())); }
+        if (it.MainMax() > 0) { ln.Add(st + " " + LgData.Rng2(it.MainMin(), it.MainMax()) + this.EnhTagRange(it.MainMin(), it.MainMax(), se) + this.Delta(it.MainMax(), cur == null ? 0 : cur.MainMax())); lc.Add(this.DeltaCol(0xFFFFC07A, it.MainMax(), cur == null ? 0 : cur.MainMax())); }
+        if (it.DefMax() > 0) { ln.Add(Tr.T("stat.def", "防御") + " " + LgData.Rng2(it.DefMin(), it.DefMax()) + this.EnhTagRange(it.DefMin(), it.DefMax(), se) + this.Delta(it.DefMax(), cur == null ? 0 : cur.DefMax())); lc.Add(this.DeltaCol(0xFF9ACBFF, it.DefMax(), cur == null ? 0 : cur.DefMax())); }
+        if (it.MdefMax() > 0) { ln.Add(Tr.T("stat.mdef", "魔防") + " " + LgData.Rng2(it.MdefMin(), it.MdefMax()) + this.EnhTagRange(it.MdefMin(), it.MdefMax(), se) + this.Delta(it.MdefMax(), cur == null ? 0 : cur.MdefMax())); lc.Add(this.DeltaCol(0xFFC09AFF, it.MdefMax(), cur == null ? 0 : cur.MdefMax())); }
+        if (it.Hp() > 0) { ln.Add(Tr.T("stat.hp", "生命") + " +" + LgData.N(it.Hp()) + this.EnhTagVal(it.Hp(), se) + this.Delta(it.Hp(), cur == null ? 0 : cur.Hp())); lc.Add(this.DeltaCol(0xFFFF8A7A, it.Hp(), cur == null ? 0 : cur.Hp())); }
         if (it.Luck() > 0) { ln.Add(Tr.T("stat.luck", "幸运") + " +" + LgData.N(it.Luck())); lc.Add(LgUi.Green); }
         if (it.Crit() > 0) { ln.Add(Tr.T("stat.crit", "暴击") + " +" + LgData.Pct(it.Crit())); lc.Add(0xFFFFE07A); }
         if (it.talent > 0 && it.talent < LgData.ItemTalent.Length) {

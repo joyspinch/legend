@@ -30,7 +30,7 @@ public partial class LgApp {
         string[] tabs = new string[] {
             Tr.T("forge.enh", "部位强化"), Tr.T("forge.tab.up", "升阶融合"), Tr.T("forge.tab.ref", "双轨洗炼"),
             Tr.T("forge.tab.bl", "祝福传承"), Tr.T("forge.tab.rune", "符文之语"), Tr.T("forge.tab.tal", "天赋转移"),
-            Tr.T("forge.tab.gem", "宝石打孔")
+            Tr.T("forge.tab.gem", "宝石打孔"), "血魔灵石"
         };
         string[] tabScope = new string[] {
             "针对部位 · 换装永久保留",
@@ -39,10 +39,11 @@ public partial class LgApp {
             "针对武器位 · 换武保留",
             "针对角色全局 · 永久生效",
             "针对当前装备 · 随装变更",
-            "针对部位 · 换装永久保留"
+            "针对部位 · 换装永久保留",
+            "针对角色全局 · 永久生效"
         };
         int[] tabScopeCol = new int[] {
-            0xFF7FE08A, 0xFFFFB25A, 0xFFFFB25A, 0xFF7FE08A, 0xFF7AD8FF, 0xFFFFB25A, 0xFF7FE08A
+            0xFF7FE08A, 0xFFFFB25A, 0xFFFFB25A, 0xFF7FE08A, 0xFF7AD8FF, 0xFFFFB25A, 0xFF7FE08A, 0xFF7AD8FF
         };
         string[] tabScopeDesc = new string[] {
             "强化等级绑定在当前装备槽位上，更换任何新装备都会自动继承 +N 强化加成。",
@@ -51,10 +52,11 @@ public partial class LgApp {
             "祝福幸运绑定在武器槽位上，更换任意新武器都会永久保留当前幸运等级。",
             "龙珠形态与符文之语均为角色全局系统，激活后对全职业、全装备永久生效。",
             "将背包副装的天赋词条转移到当前穿戴这件装备上；换装时随装备带走。",
-            "宝石孔位与镶嵌宝石绑定在 8 个部位槽位上，更换新装备时全部宝石自动继承。"
+            "宝石孔位与镶嵌宝石绑定在 8 个部位槽位上，更换新装备时全部宝石自动继承。",
+            "气血石与魔血石为角色长线续航灵器，需等级/境界/转生、杀怪淬炼与温养时长多重达标后每日限升 1 阶。"
         };
-        double tw = 66; double tgap = 3;
-        for (int i = 0; i < 7; i = i + 1) {
+        double tw = 57; double tgap = 3;
+        for (int i = 0; i < 8; i = i + 1) {
             double tx0 = x2 + i * (tw + tgap);
             if (LgUi.Tab(tx0, CY + 46, tw, 26, tabs[i], this.forgeTab == i)) { this.forgeTab = i; Sfx.Tick(); }
             if (Ui.Hit(tx0, CY + 46, tw, 26)) {
@@ -64,6 +66,8 @@ public partial class LgApp {
         LgUi.Inset(x2, CY + 78, w2, CH - 92);
         // 页签 4：符文之语 · 龙珠九形态 & 传说培养 & 1#~14# 符文石（全局系统，占满右区）
         if (this.forgeTab == 4) { this.PageForgeRune(x2, w2); return; }
+        // 页签 7：血魔灵石（气血石 / 魔血石）
+        if (this.forgeTab == 7) { this.PageForgeStone(x2, w2); return; }
         // 右上角作用域徽章（一眼区分针对部位 / 针对单件装备）
         int scCol = tabScopeCol[this.forgeTab];
         double sbw = 176; double sbx = x2 + w2 - sbw - 10; double sby = CY + 85;
@@ -98,7 +102,7 @@ public partial class LgApp {
             string hdr = fi.FullName() + (se0 > 0 ? "  [+" + LgData.I(se0) + "]" : "");
             TL(x2 + 120, CY + 102, hdr, LgData.RarColor[fi.rar], 16.5, true, w2 - 312);
             List<string> ln = new List<string>(); List<int> lc = new List<int>();
-            this.TipStats(fi, ln, lc, null);
+            this.TipStatsWithEnh(fi, ln, lc, null, se0);
             int maxLn = Math.Min(ln.Count, 5);
             for (int i = 0; i < maxLn; i = i + 1) { TL(x2 + 120, CY + 126 + i * 17, ln[i], lc[i], 12, false, w2 - 136); }
         } else {
@@ -115,6 +119,24 @@ public partial class LgApp {
             // 模式 1：部位强化
             int se = g.slotEnh[this.forgeSlot];
             TL(x2 + 18, ay + 4, Tr.F("forge.enhline2", "部位强化 +{0} → +{1}（该部位装备全属性每级 +5%，换装永久保留）", LgData.I(se), LgData.I(se + 1)), LgUi.Paper, 13.5, true, w2 - 36);
+            double ey = ay + 23;
+            if (se > 0 && fi != null) {
+                double em0 = 1.0 + 0.05 * se;
+                double bm = Math.Floor(fi.MainMax() * em0) - Math.Floor(fi.MainMax());
+                double bd = Math.Floor(fi.DefMax() * em0) - Math.Floor(fi.DefMax());
+                double bmd = Math.Floor(fi.MdefMax() * em0) - Math.Floor(fi.MdefMax());
+                double bh = Math.Floor(fi.Hp() * em0) - Math.Floor(fi.Hp());
+                string curB = "";
+                if (bm >= 1) { curB = curB + LgData.T("clsstat", LgData.ClsStat, fi.cls) + " +" + LgData.N(bm) + "  "; }
+                if (bd >= 1) { curB = curB + Tr.T("stat.def", "防御") + " +" + LgData.N(bd) + "  "; }
+                if (bmd >= 1) { curB = curB + Tr.T("stat.mdef", "魔防") + " +" + LgData.N(bmd) + "  "; }
+                if (bh >= 1) { curB = curB + Tr.T("stat.hp", "生命") + " +" + LgData.N(bh); }
+                string curTxt = curB != ""
+                    ? ("当前 +" + LgData.I(se) + " 生效（全属 +" + LgData.I(se * 5) + "%）：" + curB.Trim())
+                    : ("当前 +" + LgData.I(se) + " 生效（全属 +" + LgData.I(se * 5) + "% · 当前基础偏低，换高阶装立即放大）");
+                TL(x2 + 18, ey, curTxt, 0xFFFFE07A, 11.5, true, w2 - 36);
+                ey = ey + 18;
+            }
             if (se < 15 && fi != null) {
                 double em0 = 1.0 + 0.05 * se; double em1 = 1.0 + 0.05 * (se + 1);
                 double dm = Math.Floor(fi.MainMax() * em1) - Math.Floor(fi.MainMax() * em0);
@@ -126,17 +148,17 @@ public partial class LgApp {
                 if (dd >= 1) { pv = pv + Tr.T("stat.def", "防御") + " +" + LgData.N(dd) + "  "; }
                 if (dmd >= 1) { pv = pv + Tr.T("stat.mdef", "魔防") + " +" + LgData.N(dmd) + "  "; }
                 if (dh >= 1) { pv = pv + Tr.T("stat.hp", "生命") + " +" + LgData.N(dh); }
-                if (pv != "") { TL(x2 + 18, ay + 24, Tr.F("forge.next", "下一级：{0}", pv.Trim()), LgUi.Green, 12, true, w2 - 36); }
+                if (pv != "") { TL(x2 + 18, ey, Tr.F("forge.next", "下一级：{0}", pv.Trim()), LgUi.Green, 11.5, true, w2 - 36); ey = ey + 18; }
             }
             double effR = g.EnhEffRate(se);
             string rateStr = se >= 7 ? Tr.F("forge.rate2", "成功率 {0}  失败会降 1 级", LgData.Pct(effR)) : Tr.F("forge.rate", "成功率 {0}  失败不掉级", LgData.Pct(effR));
             if (g.enhFailStreak > 0) { rateStr = rateStr + " · " + Tr.F("forge.pity", "失败祝福：下次成功率 +{0}", LgData.Pct(g.EnhPityBonus())); }
-            TL(x2 + 18, ay + 44, rateStr, effR >= 0.8 ? LgUi.Green : 0xFFFFB27A, 12, true, w2 - 36);
-            TL(x2 + 18, ay + 63, Tr.F("forge.enhcost", "消耗：金币 {0} · 强化石 {1}", LgData.N(g.EnhGoldSlot(this.forgeSlot)), LgData.N(g.EnhStoneSlot(this.forgeSlot))), LgUi.Dim, 12, false, w2 - 36);
+            TL(x2 + 18, ey + 2, rateStr, effR >= 0.8 ? LgUi.Green : 0xFFFFB27A, 12, true, w2 - 36);
+            TL(x2 + 18, ey + 21, Tr.F("forge.enhcost", "消耗：金币 {0} · 强化石 {1}", LgData.N(g.EnhGoldSlot(this.forgeSlot)), LgData.N(g.EnhStoneSlot(this.forgeSlot))), LgUi.Dim, 12, false, w2 - 36);
             if (se >= 7) {
-                if (LgUi.Check(x2 + 18, ay + 78, Tr.T("forge.protect", "防降级保护（失败消耗 1 黑铁）"), this.forgeProtect)) { this.forgeProtect = !this.forgeProtect; Sfx.Tick(); }
+                if (LgUi.Check(x2 + 18, ey + 36, Tr.T("forge.protect", "防降级保护（失败消耗 1 黑铁）"), this.forgeProtect)) { this.forgeProtect = !this.forgeProtect; Sfx.Tick(); }
             }
-            double byf = ay + (se >= 7 ? 104 : 88);
+            double byf = ey + (se >= 7 ? 62 : 44);
             if (LgUi.BtnC(x2 + 18, byf, 124, 38, Tr.T("forge.enhbtn", "强 化"), se < 15, 1)) {
                 int r = g.EnhanceSlot(this.forgeSlot, this.forgeProtect);
                 if (r == 1) { this.forgeFxKind = 1; this.forgeFxT = 0.72; this.forgeFxCol = LgUi.Gold; this.fx.Burst(cx, cy, 40, LgUi.Gold, 320, 3.5); this.fx.Text(cx + 60, cy - 50, Tr.F("forge.enhok", "强化成功 +{0}", LgData.I(g.slotEnh[this.forgeSlot])), LgUi.Gold, 24); Sfx.Win(); this.fx.Shake(4); }
@@ -411,6 +433,92 @@ public partial class LgApp {
             TC(rx + 29, ry2 + 54, "×" + LgData.I(g.runes[i]), canM ? LgUi.Green : (g.runes[i] > 0 ? LgUi.Gold : 0xFF5A4E44), 11.5, true, 52);
             if (canM && Ui.Click(rx, ry2, 58, 70)) {
                 if (g.MergeRune(i)) { this.fx.Burst(rx + 29, ry2 + 35, 16, LgUi.Gold, 160, 2.2); Sfx.Coin(); }
+            }
+        }
+    }
+
+    static string StonePct1(int tenths) {
+        return LgData.I(tenths / 10) + "." + LgData.I(tenths % 10) + "%";
+    }
+    static string StonePct2(int hundredths) {
+        int frac = hundredths % 100;
+        return LgData.I(hundredths / 100) + "." + (frac < 10 ? "0" : "") + LgData.I(frac) + "%";
+    }
+
+    // 铁匠铺页签 7：血魔灵石（气血石 / 魔血石：多维门槛长线续航灵器）
+    void PageForgeStone(double x2, double w2) {
+        LgGame g = this.g;
+        double y0 = CY + 84;
+        G.RRect(x2 + 12, y0, w2 - 24, 50, 5, 0xFF1A120C);
+        G.RStroke(x2 + 12, y0, w2 - 24, 50, 5, 0xFFB88842, 1.2);
+        TL(x2 + 22, y0 + 15, "血魔灵石 · 气血石 Lv." + LgData.I(g.hpStoneLv) + " · 魔血石 Lv." + LgData.I(g.mpStoneLv), 0xFFFFD87A, 14, true, w2 - 190);
+        TR(x2 + w2 - 22, y0 + 15, "今日升阶 " + LgData.I(g.stoneUpToday) + " / " + LgData.I(LgGame.StoneUpDailyCap), g.stoneUpToday < LgGame.StoneUpDailyCap ? LgUi.Green : LgUi.Red, 12, true, 140);
+        int resTenths = Math.Min(g.hpStoneLv, g.mpStoneLv) >= 2 ? Math.Min(g.hpStoneLv, g.mpStoneLv) * 4 : 0;
+        string resTxt = resTenths > 0 ? ("双石共鸣生效：生命与法力上限 +" + StonePct1(resTenths) + "（随两石较低阶数提升，最高 +4.0%）") : "双石共鸣：气血石与魔血石同达 2 阶起，每阶共鸣 +0.4% 血蓝上限（不破坏战斗曲线）";
+        TL(x2 + 22, y0 + 35, resTxt, resTenths > 0 ? 0xFF7AD8FF : LgUi.Dim, 11, resTenths > 0, w2 - 44);
+        double cy0 = y0 + 58;
+        double ch = 202;
+        this.DrawStoneCard(x2 + 12, cy0, w2 - 24, ch, false);
+        this.DrawStoneCard(x2 + 12, cy0 + ch + 8, w2 - 24, ch, true);
+    }
+
+    void DrawStoneCard(double x, double y, double w, double h, bool isMp) {
+        LgGame g = this.g;
+        int lv = isMp ? g.mpStoneLv : g.hpStoneLv;
+        int kills = isMp ? g.mpStoneKills : g.hpStoneKills;
+        double sec = isMp ? g.mpStoneSec : g.hpStoneSec;
+        int col = isMp ? 0xFF68C8FF : 0xFFFF7A6A;
+        string nm = isMp ? "魔血石（回魔灵器）" : "气血石（回血灵器）";
+        G.RGrad(x, y, w, h, 5, isMp ? 0xFF141A24 : 0xFF241414, 0xFF100C0A);
+        G.RStroke(x, y, w, h, 5, G.A(col, 0.85), 1.3);
+        TL(x + 12, y + 15, nm + " · Lv." + LgData.I(lv) + " / " + LgData.I(LgGame.StoneMaxLv), col, 14, true, w - 160);
+        if (lv > 0) {
+            string curBon = isMp
+                ? ("魔法药 +" + StonePct1(lv * 30) + " · 战时4s回蓝 +" + StonePct2(lv * 10) + "+" + LgData.N(lv * 1.5) + " · 脱战 +" + LgData.I(lv * 5) + "%")
+                : ("金创药 +" + StonePct1(lv * 25) + " · 战时4s回血 +" + StonePct2(lv * 8) + "+" + LgData.N(lv * 2.0) + " · 脱战 +" + LgData.I(lv * 5) + "%");
+            TL(x + 12, y + 36, "当前效果：" + curBon, LgUi.Green, 11.5, true, w - 24);
+        } else {
+            string zBon = isMp ? "未激活：激活后提升魔法药缓释效果、战时每 4 秒微量回蓝与脱战回蓝" : "未激活：激活后提升金创药缓释效果、战时每 4 秒微量回血与脱战回血";
+            TL(x + 12, y + 36, zBon, LgUi.Dim, 11.5, false, w - 24);
+        }
+        if (lv >= LgGame.StoneMaxLv) {
+            TL(x + 12, y + 92, "已温养淬炼至十阶圆满！", LgUi.Gold, 14, true, w - 24);
+            return;
+        }
+        int nxt = lv + 1;
+        int reqLv = g.StoneReqLv(nxt); int reqRealm = g.StoneReqRealm(nxt); int reqRb = g.StoneReqRb(nxt);
+        int reqK = g.StoneReqKills(nxt); double reqS = g.StoneReqSec(nxt);
+        double ic = g.StoneIngotCost(nxt); double gc = g.StoneGoldCost(nxt);
+        int ir = g.StoneIronCost(nxt); int oc = g.StoneOreCost(nxt);
+        bool okGate = g.level >= reqLv && g.realm >= reqRealm && g.rb >= reqRb;
+        string gateStr = "门槛：" + LgData.I(reqLv) + "级" + (reqRealm > 0 ? " · " + LgData.T("realm", LgData.Realm, reqRealm) : "") + (reqRb > 0 ? " · " + LgData.I(reqRb) + "转" : "");
+        TL(x + 12, y + 57, gateStr, okGate ? LgUi.Green : LgUi.Red, 11.5, true, w - 24);
+        // 杀怪淬炼条
+        double kp = Math.Min(1.0, (double)kills / Math.Max(1, reqK));
+        TL(x + 12, y + 77, "本阶杀怪淬炼", LgUi.Paper, 11, false, 96);
+        LgUi.Bar(x + 106, y + 72, 198, 9, kp, 0xFF6A3A18, col);
+        TL(x + 312, y + 77, LgData.I(kills) + " / " + LgData.I(reqK), kills >= reqK ? LgUi.Green : LgUi.Dim, 11, true, w - 324);
+        // 温养时长条
+        double sp = Math.Min(1.0, sec / Math.Max(1.0, reqS));
+        int curMin = (int)Math.Floor(sec / 60.0); int reqMin = (int)Math.Floor(reqS / 60.0);
+        TL(x + 12, y + 98, "本阶温养时长", LgUi.Paper, 11, false, 96);
+        LgUi.Bar(x + 106, y + 93, 198, 9, sp, 0xFF3A4A6A, 0xFF7AD8FF);
+        TL(x + 312, y + 98, LgData.I(curMin) + " / " + LgData.I(reqMin) + " 分钟", sec >= reqS ? LgUi.Green : LgUi.Dim, 11, true, w - 324);
+        // 材料消耗 + 按钮
+        string cost1 = "元宝 " + LgData.N(ic) + "（有 " + LgData.N(g.ingot) + "） · 金币 " + LgData.N(gc);
+        string cost2 = "黑铁 " + LgData.I(ir) + "（有 " + LgData.N(g.iron) + "）" + (oc > 0 ? " · 传说矿 " + LgData.I(oc) + "（有 " + LgData.N(g.legendOre) + "）" : "");
+        TL(x + 12, y + 125, cost1, g.ingot >= ic && g.gold >= gc ? 0xFFFFE07A : LgUi.Red, 11, false, w - 150);
+        TL(x + 12, y + 143, cost2, g.iron >= ir && g.legendOre >= oc ? LgUi.Dim : LgUi.Red, 11, false, w - 150);
+        string nxtPrev = isMp
+            ? ("升阶后：魔法药 +" + StonePct1(nxt * 30) + " · 4s回蓝 +" + StonePct2(nxt * 10) + "+" + LgData.N(nxt * 1.5))
+            : ("升阶后：金创药 +" + StonePct1(nxt * 25) + " · 4s回血 +" + StonePct2(nxt * 8) + "+" + LgData.N(nxt * 2.0));
+        TL(x + 12, y + 165, nxtPrev, 0xFF9AC8FF, 11, false, w - 150);
+        TL(x + 12, y + 185, "升阶后重置本阶杀怪与温养进度，每日全灵石限升 1 阶", 0xFF8A7A68, 10, false, w - 24);
+        bool can = g.CanUpgradeStone(isMp);
+        if (LgUi.BtnC(x + w - 132, y + 124, 120, 42, lv == 0 ? "铸造激活" : ("升至 " + LgData.I(nxt) + " 阶"), can, isMp ? 2 : 1)) {
+            if (g.UpgradeStone(isMp)) {
+                this.fx.Burst(x + w - 72, y + 145, 36, col, 260, 3.2);
+                Sfx.Win();
             }
         }
     }

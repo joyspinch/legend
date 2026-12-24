@@ -236,4 +236,102 @@ public partial class LgGame {
         this.Toast(Tr.F("forge.talok", "天赋转移成功：{0} 获得「{1}」", eq.Name(), LgData.T("talent", LgData.ItemTalent, eq.talent)));
         return true;
     }
+
+    // ---------------- 血魔灵石（气血石 / 魔血石：多维硬门槛长线续航灵器） ----------------
+    public const int StoneMaxLv = 10;
+    public const int StoneUpDailyCap = 1;
+    public int StoneReqLv(int nextLv) {
+        int[] a = new int[] { 20, 30, 42, 55, 68, 80, 92, 105, 118, 130 };
+        int i = Math.Max(0, Math.Min(a.Length - 1, nextLv - 1));
+        return a[i];
+    }
+    public int StoneReqRealm(int nextLv) {
+        int[] a = new int[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+        int i = Math.Max(0, Math.Min(a.Length - 1, nextLv - 1));
+        return a[i];
+    }
+    public int StoneReqRb(int nextLv) {
+        int[] a = new int[] { 0, 0, 0, 1, 1, 2, 3, 4, 5, 6 };
+        int i = Math.Max(0, Math.Min(a.Length - 1, nextLv - 1));
+        return a[i];
+    }
+    public int StoneReqKills(int nextLv) {
+        int[] a = new int[] { 120, 260, 480, 800, 1200, 1700, 2300, 3100, 4200, 5600 };
+        int i = Math.Max(0, Math.Min(a.Length - 1, nextLv - 1));
+        return a[i];
+    }
+    public double StoneReqSec(int nextLv) {
+        double[] a = new double[] { 1200, 2400, 3600, 5400, 7200, 10800, 14400, 18000, 25200, 32400 };
+        int i = Math.Max(0, Math.Min(a.Length - 1, nextLv - 1));
+        return a[i];
+    }
+    public double StoneIngotCost(int nextLv) {
+        double[] a = new double[] { 30, 55, 85, 125, 175, 240, 320, 420, 550, 720 };
+        int i = Math.Max(0, Math.Min(a.Length - 1, nextLv - 1));
+        return a[i];
+    }
+    public double StoneGoldCost(int nextLv) {
+        double[] a = new double[] { 8000, 18000, 38000, 75000, 140000, 260000, 460000, 780000, 1300000, 2200000 };
+        int i = Math.Max(0, Math.Min(a.Length - 1, nextLv - 1));
+        return a[i];
+    }
+    public int StoneIronCost(int nextLv) {
+        int[] a = new int[] { 3, 5, 8, 12, 18, 25, 34, 46, 62, 80 };
+        int i = Math.Max(0, Math.Min(a.Length - 1, nextLv - 1));
+        return a[i];
+    }
+    public int StoneOreCost(int nextLv) {
+        int[] a = new int[] { 0, 0, 1, 2, 4, 6, 9, 13, 18, 24 };
+        int i = Math.Max(0, Math.Min(a.Length - 1, nextLv - 1));
+        return a[i];
+    }
+    public double StoneResBonus() {
+        int mn = Math.Min(this.hpStoneLv, this.mpStoneLv);
+        return mn >= 2 ? mn * 0.004 : 0.0;
+    }
+    public bool CanUpgradeStone(bool isMp) {
+        int cur = isMp ? this.mpStoneLv : this.hpStoneLv;
+        if (cur >= StoneMaxLv || this.stoneUpToday >= StoneUpDailyCap) { return false; }
+        int nxt = cur + 1;
+        int kills = isMp ? this.mpStoneKills : this.hpStoneKills;
+        double sec = isMp ? this.mpStoneSec : this.hpStoneSec;
+        if (this.level < this.StoneReqLv(nxt) || this.realm < this.StoneReqRealm(nxt) || this.rb < this.StoneReqRb(nxt)) { return false; }
+        if (kills < this.StoneReqKills(nxt) || sec < this.StoneReqSec(nxt)) { return false; }
+        if (this.ingot < this.StoneIngotCost(nxt) || this.gold < this.StoneGoldCost(nxt)) { return false; }
+        if (this.iron < this.StoneIronCost(nxt) || this.legendOre < this.StoneOreCost(nxt)) { return false; }
+        return true;
+    }
+    public bool UpgradeStone(bool isMp) {
+        int cur = isMp ? this.mpStoneLv : this.hpStoneLv;
+        string nm = isMp ? "魔血石" : "气血石";
+        if (cur >= StoneMaxLv) { this.Toast(nm + "已达最高 " + LgData.I(StoneMaxLv) + " 阶"); return false; }
+        if (this.stoneUpToday >= StoneUpDailyCap) { this.Toast("血魔灵石每日最多升阶 1 次，请明日再试"); return false; }
+        int nxt = cur + 1;
+        int kills = isMp ? this.mpStoneKills : this.hpStoneKills;
+        double sec = isMp ? this.mpStoneSec : this.hpStoneSec;
+        if (this.level < this.StoneReqLv(nxt)) { this.Toast("需要角色达到 " + LgData.I(this.StoneReqLv(nxt)) + " 级"); return false; }
+        if (this.realm < this.StoneReqRealm(nxt)) { this.Toast("需要境界达到「" + LgData.T("realm", LgData.Realm, this.StoneReqRealm(nxt)) + "」"); return false; }
+        if (this.rb < this.StoneReqRb(nxt)) { this.Toast("需要达到 " + LgData.I(this.StoneReqRb(nxt)) + " 转"); return false; }
+        if (kills < this.StoneReqKills(nxt)) { this.Toast("本阶杀怪淬炼不足（" + LgData.I(kills) + "/" + LgData.I(this.StoneReqKills(nxt)) + "）"); return false; }
+        if (sec < this.StoneReqSec(nxt)) { this.Toast("本阶温养时长不足（需挂机或离线累计）"); return false; }
+        double ic = this.StoneIngotCost(nxt); double gc = this.StoneGoldCost(nxt);
+        int ir = this.StoneIronCost(nxt); int oc = this.StoneOreCost(nxt);
+        if (this.ingot < ic) { this.Toast(Tr.T("toast.noingot", "元宝不足")); return false; }
+        if (this.gold < gc) { this.Toast(Tr.T("toast.nogold", "金币不足")); return false; }
+        if (this.iron < ir) { this.Toast("黑铁矿不足"); return false; }
+        if (this.legendOre < oc) { this.Toast(Tr.T("forge.noore", "传说矿石不足")); return false; }
+        this.ingot = this.ingot - ic;
+        this.gold = this.gold - gc;
+        this.iron = this.iron - ir;
+        this.legendOre = this.legendOre - oc;
+        if (isMp) { this.mpStoneLv = nxt; this.mpStoneKills = 0; this.mpStoneSec = 0; }
+        else { this.hpStoneLv = nxt; this.hpStoneKills = 0; this.hpStoneSec = 0; }
+        this.stoneUpToday = this.stoneUpToday + 1;
+        this.dirty = true; this.needImmediateSave = true;
+        this.Toast(nm + "淬炼升阶成功！当前 Lv." + LgData.I(nxt));
+        if (nxt == 5 || nxt == 10) {
+            this.Broadcast("【血魔灵石】" + this.name + " 将「" + nm + "」温养淬炼至 " + LgData.I(nxt) + " 阶！", isMp ? 0xFF68C8FF : 0xFFFF7A6A);
+        }
+        return true;
+    }
 }

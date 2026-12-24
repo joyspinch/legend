@@ -19,27 +19,38 @@ public partial class LgApp {
         LgGame g = this.g;
         int m = g.map;
         double fx = CX + 8; double fy = CY + 36; double fw = 474; double fh = 304;
-        G.TextL(CX + 14, CY + 18, LgData.T("map", LgData.Map, m), LgUi.Gold, 18, true);
-        double mapNameW = G.Measure(LgData.T("map", LgData.Map, m), 18) * 1.08;
+        string mapTitle = LgData.T("map", LgData.Map, m) + (LgData.MapRb[m] > 0 ? (" [" + LgData.I(LgData.MapRb[m]) + "转]") : "");
+        G.TextL(CX + 14, CY + 18, mapTitle, LgData.MapRb[m] > 0 ? 0xFF7AD8FF : LgUi.Gold, 18, true);
+        double mapNameW = G.Measure(mapTitle, 18) * 1.08;
         int midMonLv = LgData.MonLv(m, 1);
-        TL(CX + 14 + mapNameW + 10, CY + 19, Tr.F("hunt.monlv", "怪物 {0} 级", LgData.I(LgData.MonLv(m, 0)) + "-" + LgData.I(LgData.MonLv(m, 2))), LgUi.Dim, 12.5, false, 126);
-        // 怪物等级压制 / 越级经验徽章（带悬停说明）
-        double expMul = g.ExpLevelMul(midMonLv);
-        if (Math.Abs(expMul - 1.0) > 0.005) {
-            bool over = expMul > 1.0;
-            int pct = (int)Math.Round(Math.Abs(expMul - 1.0) * 100.0);
-            string badgeTxt = over ? ("越级 +" + LgData.I(pct) + "%") : ("压制 -" + LgData.I(pct) + "%");
-            int bc = over ? 0xFF7FE08A : (expMul <= 0.35 ? 0xFFFF6A5A : 0xFFFFB85A);
-            double bx0 = CX + 258; double bw0 = 104;
-            G.RRect(bx0, CY + 8, bw0, 20, 4, over ? 0xD8142C1A : 0xD8301812);
-            G.RStroke(bx0, CY + 8, bw0, 20, 4, bc, 1.1);
-            TC(bx0 + bw0 / 2, CY + 18, badgeTxt, bc, 11, true, bw0 - 8);
+        TL(CX + 14 + mapNameW + 8, CY + 19, Tr.F("hunt.monlv", "怪物 {0} 级", LgData.I(LgData.MonLv(m, 0)) + "-" + LgData.I(LgData.MonLv(m, 2))), LgUi.Dim, 12, false, 112);
+        // 双倍经验卷轴生效状态 / 怪物等级压制徽章
+        if (g.expScrollT > 0) {
+            double bx0 = CX + 258; double bw0 = 106;
+            G.RRect(bx0, CY + 8, bw0, 20, 4, 0xE0142838);
+            G.RStroke(bx0, CY + 8, bw0, 20, 4, 0xFF7AD8FF, 1.2);
+            TC(bx0 + bw0 / 2, CY + 18, "2×经验 " + LgData.Dur(Math.Ceiling(g.expScrollT)), 0xFFB8ECFF, 10.5, true, bw0 - 6);
             if (Ui.Hit(bx0, CY + 8, bw0, 20)) {
-                string subT = "角色 Lv." + LgData.I(g.level) + " · 本图怪物 Lv." + LgData.I(LgData.MonLv(m, 0)) + "~" + LgData.I(LgData.MonLv(m, 2));
-                string descT = over
-                    ? "越级挑战奖励：怪物高于自身 5 级以上时，击杀与离线经验 +20%。"
-                    : "等级压制衰减：超过怪物 5 级后经验逐步衰减（超 6~10 级 92%~60%，超 11~15 级 53%~25%，超 15 级保底 10%）。建议前往更高级地图挂机。";
-                this.SetRichTip(over ? "越级经验加成" : "怪物等级压制", subT, descT, "当前经验倍率：" + LgData.I((int)Math.Round(expMul * 100)) + "%", bc, this.mx, this.my);
+                this.SetRichTip("双倍经验卷轴生效中", "剩余时长 " + LgData.Dur(Math.Ceiling(g.expScrollT)), "所有挂机杀怪、首领与离线结算经验均享 2 倍加成。可在商店继续购入叠加（上限 6 小时）。", "单张 100 元宝 · 持续 1 小时", 0xFF7AD8FF, this.mx, this.my);
+            }
+        } else {
+            double expMul = g.ExpLevelMul(midMonLv);
+            if (Math.Abs(expMul - 1.0) > 0.005) {
+                bool over = expMul > 1.0;
+                int pct = (int)Math.Round(Math.Abs(expMul - 1.0) * 100.0);
+                string badgeTxt = over ? ("越级 +" + LgData.I(pct) + "%") : ("压制 -" + LgData.I(pct) + "%");
+                int bc = over ? 0xFF7FE08A : (expMul <= 0.35 ? 0xFFFF6A5A : 0xFFFFB85A);
+                double bx0 = CX + 258; double bw0 = 104;
+                G.RRect(bx0, CY + 8, bw0, 20, 4, over ? 0xD8142C1A : 0xD8301812);
+                G.RStroke(bx0, CY + 8, bw0, 20, 4, bc, 1.1);
+                TC(bx0 + bw0 / 2, CY + 18, badgeTxt, bc, 11, true, bw0 - 8);
+                if (Ui.Hit(bx0, CY + 8, bw0, 20)) {
+                    string subT = "角色 Lv." + LgData.I(g.level) + " · 本图怪物 Lv." + LgData.I(LgData.MonLv(m, 0)) + "~" + LgData.I(LgData.MonLv(m, 2));
+                    string descT = over
+                        ? "越级挑战奖励：怪物高于自身 5 级以上时，击杀与离线经验 +20%。"
+                        : "等级压制衰减：超过怪物 5 级后经验逐步衰减（超 6~10 级 92%~60%，超 11~15 级 53%~25%，超 15 级保底 10%）。建议前往更高级地图挂机。";
+                    this.SetRichTip(over ? "越级经验加成" : "怪物等级压制", subT, descT, "当前经验倍率：" + LgData.I((int)Math.Round(expMul * 100)) + "%", bc, this.mx, this.my);
+                }
             }
         }
         int moi = LgData.MapOrderIdx(m);
@@ -233,7 +244,7 @@ public partial class LgApp {
         int[] pCols = new int[] { 0xFFFF6A5A, 0xFF4CA8FF, 0xFF58E898, 0xFFFF9838, 0xFF78C8FF };
         int[] pCnts = new int[] { g.hpPot, g.mpPot, g.sunPot, g.atkElixir, g.defElixir };
         double[] pCds = new double[] { g.hpPotCd, g.mpPotCd, g.sunPotCd, 0, 0 };
-        double[] pMaxCds = new double[] { 4.0, 3.5, 8.0, 1.0, 1.0 };
+        double[] pMaxCds = new double[] { 8.0, 6.0, 8.0, 1.0, 1.0 };
         double[] pActT = new double[] { g.hotT, g.mpHotT, g.potShieldT, g.elixirT, g.defElixirT };
         for (int k = 0; k < 5; k = k + 1) {
             double sx = fx + 4 + k * 82; double sy = pyb + 4; double sw = 79; double sh = 38;
@@ -251,8 +262,8 @@ public partial class LgApp {
                 G.TextC(sx + 13, sy + 19, LgData.I((int)Math.Ceiling(pCds[k])) + "s", 0xFFFFE49A, 10, true);
             }
             TL(sx + 26, sy + 12, pNames[k], active ? pCols[k] : LgUi.Paper, 10.5, true, 36);
-            string stTxt = active ? LgData.Dur(Math.Ceiling(pActT[k])) : ("×" + LgData.I(pCnts[k]));
-            TL(sx + 26, sy + 27, stTxt, active ? 0xFFFFE89A : (pCnts[k] > 0 ? LgUi.Dim : LgUi.Red), 10, active, 36);
+            string stTxt = (k >= 3 && active) ? LgData.Dur(Math.Ceiling(pActT[k])) : ("×" + LgData.I(pCnts[k]));
+            TL(sx + 26, sy + 27, stTxt, (k >= 3 && active) ? 0xFFFFE89A : (pCnts[k] > 0 ? LgUi.Dim : LgUi.Red), 10, k >= 3 && active, 36);
             // 点击药槽饮用
             if (hov && Ui.clicked) {
                 Ui.clicked = false;
@@ -277,16 +288,18 @@ public partial class LgApp {
                 else if (k == 3) { if (g.BuyElixir()) { Sfx.Coin(); } }
                 else { if (g.BuyDefElixir()) { Sfx.Coin(); } }
             }
-            // 鼠标悬停显示完整药品说明
+            // 鼠标悬停显示完整药品说明（价格挂钩基础回复 + 单冷却说明）
             if (Ui.Hit(sx, sy, sw, sh)) {
-                double pBon = g.PotHealBonus();
+                double pBon = k == 1 ? g.MpPotHealBonus() : g.HpPotHealBonus();
                 int pBonPct = (int)Math.Round((pBon - 1.0) * 100.0);
                 string bonNote = pBonPct > 0 ? ("（当前药效 +" + LgData.I(pBonPct) + "%）") : "";
+                double hpTotal = Math.Max(1.0, Math.Floor(g.HpPotBaseHeal() * g.HpPotHealBonus()));
+                double mpTotal = Math.Max(1.0, Math.Floor(g.MpPotBaseHeal() * g.MpPotHealBonus()));
                 string tName = k == 0 ? "金创药" : (k == 1 ? "魔法药" : (k == 2 ? "太阳水" : (k == 3 ? "狂暴药剂" : "铁壁神水")));
-                string tSub = k == 0 ? ("纯缓释回血 · 冷却 4 秒" + bonNote) : (k == 1 ? ("纯缓释回蓝 · 冷却 3.5 秒" + bonNote) : (k == 2 ? "瞬回急救神药 · 冷却 8 秒" : (k == 3 ? "进攻增益药剂 · 持续 10 分钟" : "防御增益神水 · 持续 10 分钟")));
-                string tBody = k == 0 ? ("无瞬回，8 秒内缓慢回复 " + LgData.Dec(8.0 * pBon) + "% 最大生命（基础 8%）。升级内功心法、突破境界与修炼五行木可提升药水回复量；脱战 6 秒后才开始缓慢自然回血。")
-                    : (k == 1 ? ("无瞬回，6 秒内缓慢回复 " + LgData.Dec(10.0 * pBon) + "% 最大法力（基础 10%）。升级内功心法、突破境界与修炼五行木可提升回蓝量；战斗中自然回蓝极慢。")
-                    : (k == 2 ? "唯一瞬回药剂：瞬间回复 40% 最大生命，并附带 4 秒 15% 最大生命护盾吸收伤害。开启自动喝药后血量危急时优先急救。"
+                string tSub = k == 0 ? ("纯缓释回血 · 8 秒同步冷却" + bonNote) : (k == 1 ? ("纯缓释回蓝 · 6 秒同步冷却" + bonNote) : (k == 2 ? "瞬回急救神药 · 冷却 8 秒" : (k == 3 ? "进攻增益药剂 · 持续 10 分钟" : "防御增益神水 · 持续 10 分钟")));
+                string tBody = k == 0 ? ("无瞬回，8 秒缓慢回复 " + LgData.N(hpTotal) + " 气血（单价 " + LgData.N(g.HpPotUnitPrice()) + " 金挂钩基础 " + LgData.N(g.HpPotBaseHeal()) + "）。升级内功、破境、五行木与铁匠铺「气血石」可提升药效。")
+                    : (k == 1 ? ("无瞬回，6 秒缓慢回蓝 " + LgData.N(mpTotal) + " 法力（单价 " + LgData.N(g.MpPotUnitPrice()) + " 金挂钩基础 " + LgData.N(g.MpPotBaseHeal()) + "）。升级内功、破境、五行木与铁匠铺「魔血石」可提升回蓝量。")
+                    : (k == 2 ? ("唯一瞬回药剂：瞬间回复 " + LgData.N(g.SunPotBaseHeal()) + " 气血（单价 " + LgData.N(g.SunPotUnitPrice()) + " 金挂钩，上限 45% 气血），并附加 4 秒 15% 最大生命护盾。")
                     : (k == 3 ? "饮用后 10 分钟内主属性 +20%、暴击率 +10%，大幅提升挂机清怪与首领爆发效率。"
                     : "饮用后 10 分钟内物理防御 +25%、魔法防御 +25%、额外免伤 +8%，越级刷图与挑战强敌必备。")));
                 string tFoot = k == 0 ? ("持有 ×" + LgData.I(g.hpPot) + " · 点 + 购10瓶（" + LgData.N(g.HpPotPrice()) + " 金）")
@@ -353,15 +366,16 @@ public partial class LgApp {
             if (g.MapOpen(mi)) { if (i < 10) { op0 = op0 + 1; } else { op1 = op1 + 1; } }
             if (g.mbFirst[mi]) { fk = fk + 1; }
         }
-        LgUi.Header(CX + 10, CY + 8, CW - 20, LgData.T("nav", NavTop, 1) + " · 无等级门槛（斩首领解锁 · " + LgData.I(op0 + op1) + "/20 · 首杀 " + LgData.I(fk) + "/20）");
+        LgUi.Header(CX + 10, CY + 8, CW - 20, LgData.T("nav", NavTop, 1) + " · 凡尘十域 + 转生十域（已开 " + LgData.I(op0 + op1) + "/20 · 首杀 " + LgData.I(fk) + "/20）");
         if (LgUi.Tab(CX + 14, CY + 44, 196, 26, "凡尘十域 (1-10图 · " + LgData.I(op0) + "/10)", this.mapPage == 0)) { this.mapPage = 0; Sfx.Tick(); }
-        if (LgUi.Tab(CX + 218, CY + 44, 210, 26, "仙魔十域 (11-20图 · " + LgData.I(op1) + "/10)", this.mapPage == 1)) { this.mapPage = 1; Sfx.Tick(); }
+        if (LgUi.Tab(CX + 218, CY + 44, 224, 26, "转生十域 (1-8转 · " + LgData.I(op1) + "/10)", this.mapPage == 1)) { this.mapPage = 1; Sfx.Tick(); }
         TR(CX + CW - 16, CY + 57, "当前所在：" + LgData.T("map", LgData.Map, g.map), LgUi.Gold, 12, true, 260);
         int off = this.mapPage * 10;
         double myPow = g.Power();
         for (int j = 0; j < 10; j = j + 1) {
             int m = LgData.MapOrder[off + j];
             int oi = off + j;
+            int mrb = LgData.MapRb[m];
             double x = CX + 14 + (j % 2) * 368; double y = CY + 78 + (j / 2) * 94; double w = 360; double h = 86;
             bool open = g.MapOpen(m);
             bool on = g.map == m;
@@ -370,16 +384,18 @@ public partial class LgApp {
             G.RGrad(x, y, w, h, 5, G.Lerp(mc, 0xFF0A0806, on ? 0.58 : 0.80), 0xFF0A0806);
             G.RStroke(x, y, w, h, 5, on ? 0xFFFFD27A : (hov ? G.Lerp(mc, 0xFFFFFFFF, 0.3) : G.A(mc, 0.5)), on ? 2 : 1);
             LgArt.Monster(LgData.MonShape[m * 4 + 3], this.MonCol(m * 4 + 3), x + 48, y + 74, 0.39, this.time + m, 0, 0, false, mc);
-            TL(x + 96, y + 18, LgData.T("map", LgData.Map, m), open ? LgUi.Paper : LgUi.Dim, 16, true, 124);
+            string mTitle = (mrb > 0 ? ("[" + LgData.I(mrb) + "转] ") : "") + LgData.T("map", LgData.Map, m);
+            TL(x + 96, y + 18, mTitle, open ? (mrb > 0 ? 0xFF9AE8FF : LgUi.Paper) : LgUi.Dim, 15, true, 134);
             if (open) {
                 double rec = g.MapRecPow(m);
                 double rat = myPow / Math.Max(1.0, rec);
                 string diffS = rat >= 1.3 ? "安全" : (rat >= 0.85 ? "势均" : (rat >= 0.5 ? "危险" : "极危"));
                 int diffC = rat >= 1.3 ? LgUi.Green : (rat >= 0.85 ? LgUi.Gold : (rat >= 0.5 ? 0xFFFF984A : LgUi.Red));
-                TR(x + w - 12, y + 18, "Lv." + LgData.I(LgData.MonLv(m, 0)) + "-" + LgData.I(LgData.MonLv(m, 3)) + " · " + diffS, diffC, 11.5, rat < 0.85, 134);
+                TR(x + w - 12, y + 18, "Lv." + LgData.I(LgData.MonLv(m, 0)) + "-" + LgData.I(LgData.MonLv(m, 3)) + " · " + diffS, diffC, 11.5, rat < 0.85, 130);
             } else {
                 string prevB = oi > 0 ? LgData.MonBase(LgData.MapOrder[oi - 1] * 4 + 3) : "";
-                TR(x + w - 12, y + 18, "斩「" + prevB + "」解锁", LgUi.Red, 11, false, 136);
+                string lockTxt = g.rb < mrb ? ("需 " + LgData.I(mrb) + " 转解锁") : ("斩「" + prevB + "」解锁");
+                TR(x + w - 12, y + 18, lockTxt, LgUi.Red, 11, false, 132);
             }
             WrapN(x + 96, y + 30, w - 108, LgData.T("mapdesc", LgData.MapDesc, m), 0xFFB8AC98, 11, 1);
             TL(x + 96, y + 52, LgData.MapLootHint(m), 0xFF8FD0FF, 10.5, false, w - 108);

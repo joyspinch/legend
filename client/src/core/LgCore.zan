@@ -11,6 +11,7 @@ public class LgItem {
     public int enh;       // 强化 0..15
     public int cls;       // 适用职业
     public int talent;    // 天赋词条 0..6
+    public int rbReq;     // 转生装备阶数 0..8（需达到对应转生方可穿戴）
     public bool locked;
     public bool isNew;
 
@@ -19,7 +20,7 @@ public class LgItem {
         it.slot = slot; it.il = il; it.rar = rar; it.coef = coef; it.cls = cls;
         return it;
     }
-    public double Mul() { return LgData.RarMul[this.rar] * this.coef / 100.0 * (1.0 + 0.05 * this.enh); }
+    public double Mul() { return LgData.RarMul[this.rar] * this.coef / 100.0 * (1.0 + 0.05 * this.enh) * (1.0 + 0.14 * this.rbReq); }
     // 经典 1.76 小数值成长曲线：前期 1-20 级单件仅 1-6 点主属性，极品系数 +1/+2 价值极高
     double L() { return 0.55 + 0.18 * Math.Pow(this.il, 0.96); }
     public double MainMin() {

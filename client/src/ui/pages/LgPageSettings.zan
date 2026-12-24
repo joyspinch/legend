@@ -153,11 +153,12 @@ public partial class LgApp {
 
             y = y + 54;
             TL(x, y + 2, Tr.T("set.saveinv", "自动存档间隔"), LgUi.Paper, 14.5, true, lw - 8);
-            int[] invVals = new int[] { 10, 30, 60 };
-            string[] invOpts = new string[] { "10s", "30s", "60s" };
-            int invIdx = g.saveInterval <= 15 ? 0 : (g.saveInterval <= 45 ? 1 : 2);
-            int hi = CheckRow(x + lw, y - 6, cw, invOpts, invIdx);
+            int[] invVals = new int[] { 60, 300, 600 };
+            string[] invOpts = new string[] { "1分钟", "5分钟", "10分钟" };
+            int invIdx = g.saveInterval <= 120 ? 0 : (g.saveInterval <= 450 ? 1 : 2);
+            int hi = CheckRow(x + lw, y - 6, 260, invOpts, invIdx);
             if (hi >= 0) { g.saveInterval = invVals[hi]; }
+            TL(x + lw + 268, y + 2, "重要操作立即保存防 SL", 0xFF7FE08A, 11.5, false, cw - 270);
 
             y = y + 54;
             TL(x, y + 2, Tr.T("set.save", "存档") + " · " + Tr.F("slot.title", "存档槽 {0}", LgData.I(this.activeSlot + 1)), LgUi.Paper, 14.5, true, lw - 8);

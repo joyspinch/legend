@@ -477,7 +477,7 @@ public partial class LgApp {
             double dVal = nextVal - curVal;
             double dMp = nextMp - mpCost;
             string descFull = this.Fmt(LgData.T("skilldesc", LgData.SkillDesc, sid), curVal);
-            WrapN(x + 12, y + 54, w - 24, descFull, on ? 0xFFD8CCB8 : LgUi.Dim, 10.5, 2);
+            WrapN(x + 12, y + 50, w - 34, descFull, on ? 0xFFD8CCB8 : LgUi.Dim, 10.5, 2);
             if (Ui.Hit(x, y, w, 124)) {
                 string subT = isPas ? "被动常驻技能 · 不消耗法力" : ("主动施放技能 · 消耗法力 " + LgData.N(mpCost) + " · 冷却 " + LgData.Dec(cdSec) + " 秒");
                 string upPrev = lv >= cap

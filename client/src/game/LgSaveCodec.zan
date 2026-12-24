@@ -29,7 +29,7 @@ public partial class LgGame {
         st.Set("stones", LgGame.D(this.stones)); st.Set("iron", LgGame.D(this.iron)); st.Set("pages", LgGame.D(this.pages)); st.Set("keys", LgGame.D(this.keys));
         st.Set("honor", LgGame.D(this.honor)); st.Set("contrib", LgGame.D(this.contrib)); st.Set("xiuwei", LgGame.D(this.xiuwei));
         st.Set("oils", LgGame.D(this.oils)); st.Set("pills", LgGame.D(this.breakPills)); st.SetInt("wepLuck", this.wepLuck); st.SetInt("enhPity", this.enhFailStreak);
-        st.SetInt("hpPot", this.hpPot); st.SetInt("mpPot", this.mpPot); st.SetInt("sunPot", this.sunPot); st.SetInt("atkElixir", this.atkElixir); st.SetInt("defElixir", this.defElixir); st.Set("elixirT", LgGame.D(this.elixirT)); st.Set("defElixirT", LgGame.D(this.defElixirT)); st.SetInt("autoPot", this.autoPot ? 1 : 0);
+        st.SetInt("hpPot", this.hpPot); st.SetInt("mpPot", this.mpPot); st.SetInt("sunPot", this.sunPot); st.SetInt("atkElixir", this.atkElixir); st.SetInt("defElixir", this.defElixir); st.Set("elixirT", LgGame.D(this.elixirT)); st.Set("defElixirT", LgGame.D(this.defElixirT)); st.Set("expScrollT", LgGame.D(this.expScrollT)); st.SetInt("autoPot", this.autoPot ? 1 : 0);
         // 设置项持久化
         st.SetInt("setHpPct", this.hpPotPct); st.SetInt("setSunPct", this.sunPotPct);
         st.SetInt("setRetreat", this.autoRetreat ? 1 : 0); st.SetInt("setKeepCoef", this.keepCoefMin);
@@ -55,6 +55,10 @@ public partial class LgGame {
         st.SetInt("rbPrf", this.rebirthProof); st.SetInt("trPrf", this.tribProof); st.SetInt("tmap", this.tmapScroll); st.SetInt("tmapD", this.tmapDone);
         st.SetInt("wbCor", this.wbCore); st.SetInt("corFl", this.corFails); st.SetInt("corRs", this.corResets);
         st.SetInt("lOre", this.legendOre); st.SetInt("lCult", this.legendCultLv);
+        st.SetInt("hpSLv", this.hpStoneLv); st.SetInt("mpSLv", this.mpStoneLv);
+        st.SetInt("hpSK", this.hpStoneKills); st.SetInt("mpSK", this.mpStoneKills);
+        st.Set("hpST", LgGame.D(this.hpStoneSec)); st.Set("mpST", LgGame.D(this.mpStoneSec));
+        st.SetInt("stUpD", this.stoneUpToday);
         st.Set("wxLv", LgGame.Join(this.wuxingLv)); st.Set("wxDust", LgGame.D(this.wuxingDust)); st.Set("wxPool", LgGame.D(this.wuxingPoolSec));
         st.Set("noble", LgGame.D(this.noblePts)); st.Set("atlasLv", LgGame.Join(this.atlasLv)); st.Set("atlasPts", LgGame.D(this.atlasPts));
         st.SetInt("rTitle", this.rankTitleLv);
@@ -147,6 +151,7 @@ public partial class LgGame {
         this.hpPot = Math.Max(0, st.GetInt("hpPot", 10)); this.mpPot = Math.Max(0, st.GetInt("mpPot", 18)); this.sunPot = Math.Max(0, st.GetInt("sunPot", 3));
         this.atkElixir = Math.Max(0, st.GetInt("atkElixir", 1)); this.defElixir = Math.Max(0, st.GetInt("defElixir", 1));
         this.elixirT = LgGame.P(st.Get("elixirT", "0")); this.defElixirT = LgGame.P(st.Get("defElixirT", "0"));
+        this.expScrollT = Math.Min(21600.0, LgGame.P(st.Get("expScrollT", "0")));
         this.autoPot = st.GetInt("autoPot", 1) == 1;
         // 设置项恢复
         this.hpPotPct = Math.Max(30, Math.Min(80, st.GetInt("setHpPct", 55)));
@@ -162,7 +167,7 @@ public partial class LgGame {
         this.danmakuMode = Math.Max(0, Math.Min(2, st.GetInt("setDanmaku", 0)));
         this.showAiChat = st.GetInt("setAiChat", 1) == 1;
         this.showSysBc = st.GetInt("setSysBc", 1) == 1;
-        this.saveInterval = Math.Max(10, Math.Min(60, st.GetInt("setSaveSec", 10)));
+        this.saveInterval = Math.Max(60, Math.Min(600, st.GetInt("setSaveSec", 60)));
         this.guideHighlight = st.GetInt("setGuideHi", 1) == 1;
         this.savedMasterVol = Math.Max(0, Math.Min(1.0, st.GetInt("setMVol", 100) / 100.0));
         this.savedSfxVol = Math.Max(0, Math.Min(1.0, st.GetInt("setSVol", 100) / 100.0));
@@ -214,6 +219,13 @@ public partial class LgGame {
         this.corResets = Math.Max(0, st.GetInt("corRs", 0));
         this.legendOre = Math.Max(0, st.GetInt("lOre", 0));
         this.legendCultLv = Math.Max(0, st.GetInt("lCult", 0));
+        this.hpStoneLv = Math.Max(0, Math.Min(StoneMaxLv, st.GetInt("hpSLv", 0)));
+        this.mpStoneLv = Math.Max(0, Math.Min(StoneMaxLv, st.GetInt("mpSLv", 0)));
+        this.hpStoneKills = Math.Max(0, st.GetInt("hpSK", 0));
+        this.mpStoneKills = Math.Max(0, st.GetInt("mpSK", 0));
+        this.hpStoneSec = Math.Max(0, LgGame.P(st.Get("hpST", "0")));
+        this.mpStoneSec = Math.Max(0, LgGame.P(st.Get("mpST", "0")));
+        this.stoneUpToday = Math.Max(0, st.GetInt("stUpD", 0));
         LgGame.Split(st.Get("wxLv", ""), this.wuxingLv);
         this.wuxingDust = LgGame.P(st.Get("wxDust", "0"));
         this.wuxingPoolSec = LgGame.P(st.Get("wxPool", "0"));

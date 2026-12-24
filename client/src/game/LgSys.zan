@@ -251,7 +251,7 @@ public partial class LgGame {
         if (this.seat > 0) { this.Mail(1, LgData.I(this.seat), "", 0, this.seat * 3, this.seat / 2, 0, 0); }
         this.Mail(2, LgData.I(this.arenaRank), "", 2000 * (1 + this.level / 10), Math.Max(5, 300 / Math.Max(1, this.arenaRank / 10 + 1)), 5, 0, Math.Max(10, 1000 - this.arenaRank));
         if (this.bossTries < 5) { this.bossTries = 5; }
-        this.bossBuy = 0; this.bossDropToday = 0; this.recycleIngotToday = 0;
+        this.bossBuy = 0; this.bossDropToday = 0; this.recycleIngotToday = 0; this.stoneUpToday = 0;
         this.corTries = 0; this.corFails = 0; this.corResets = 0; this.corSwept = false; this.towerTries = 0; this.arenaTickets = 5;
         this.escRuns = 0; this.escRobs = 0; this.donated = false; this.siegeDone = false; this.siegeStage = 0; this.taxClaimed = false;
         this.signed = false;
