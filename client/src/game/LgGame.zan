@@ -58,11 +58,13 @@ public partial class LgGame {
     [Protected] public double breakPills;
     [Protected] public int wepLuck;
     [Protected] public int hpPot = 10;
+    public int mpPot = 18;
     [Protected] public int sunPot = 3;
     [Protected] public int atkElixir = 1;
     [Protected] public int defElixir = 1;
     public double elixirT; public double defElixirT; public bool autoPot = true;
-    public double potCd; public double hpPotCd; public double sunPotCd;
+    public double potCd; public double hpPotCd; public double mpPotCd; public double sunPotCd;
+    public double outCombatT;
     public double hotT; public double hotRem; public double hotTick;
     public double potShield; public double potShieldT;
     public LgItem[] equip;
@@ -220,6 +222,7 @@ public partial class LgGame {
         this.Collect(this.equip[0]); this.Collect(this.equip[2]);
         this.Refresh();
         this.hp = this.me.maxHp;
+        this.mp = this.me.maxMp;
         this.SyncMemGuard();
     }
 
@@ -299,15 +302,16 @@ public partial class LgGame {
         this.breakPills = this.breakPills - this.RealmPills();
         this.tribProof = this.tribProof - this.RealmTribNeed();
         this.realm = this.realm + 1;
-        this.dirty = true; this.Refresh(); this.hp = this.me.maxHp;
+        this.dirty = true; this.Refresh(); this.hp = this.me.maxHp; this.mp = this.me.maxMp;
         string rn = LgData.T("realm", LgData.Realm, this.realm);
         this.Broadcast(Tr.F("bc.realm", "【破境】{0} 冲破瓶颈，踏入「{1}」境界！", this.name, rn), 0xFF7AD8FF);
         this.Ev(EBig, this.realm, 0, 0, 2, Tr.F("big.realm", "破境 · {0}", rn));
         this.needImmediateSave = true;
         return true;
     }
-    // ---------------- 药品（独立冷却 / 持续回血 HOT / 急救护盾 / 攻防神水） ----------------
+    // ---------------- 药品（独立冷却 / 持续回血 HOT / 法力补给 / 急救护盾 / 攻防神水） ----------------
     public double HpPotPrice() { return Math.Floor(350 * (1 + this.level / 12.0)); }
+    public double MpPotPrice() { return Math.Floor(320 * (1 + this.level / 12.0)); }
     public double SunPotPrice() { return Math.Floor(800 * (1 + this.level / 10.0)); }
     public double ElixirPrice() { return Math.Floor(1800 * (1 + this.level / 10.0)); }
     public double DefElixirPrice() { return Math.Floor(1600 * (1 + this.level / 10.0)); }
@@ -321,6 +325,15 @@ public partial class LgGame {
         this.hotRem = Math.Min(this.me.maxHp * 0.50, this.hotRem + hot);
         this.hotT = 6.0; this.hotTick = 0.5;
         if (!silent) { this.Toast(Tr.F("toast.drankhp", "饮下金创药：瞬回 +{0}，6秒持续回复 +{1}", LgData.N(inst), LgData.N(hot))); }
+        return true;
+    }
+    public bool DrinkMpPot(bool silent) {
+        if (this.mpPot <= 0) { if (!silent) { this.Toast("魔法药不足，可在挂机栏或商店购入"); } return false; }
+        if (this.mp >= this.me.maxMp || this.mpPotCd > 0) { return false; }
+        this.mpPot = this.mpPot - 1; this.mpPotCd = 2.0;
+        double rec = Math.Floor(this.me.maxMp * 0.45);
+        this.mp = Math.Min(this.me.maxMp, this.mp + rec);
+        if (!silent) { this.Toast("饮下魔法药：法力回复 +" + LgData.N(rec)); }
         return true;
     }
     public bool DrinkSunPot(bool silent) {
@@ -354,6 +367,29 @@ public partial class LgGame {
         if (this.gold < p) { this.Toast(Tr.T("toast.nogold", "金币不足")); return false; }
         this.gold = this.gold - p; this.hpPot = this.hpPot + 10;
         this.Toast(Tr.T("toast.buyhp", "购入金创药 ×10")); return true;
+    }
+    public bool BuyMpPot10() {
+        double p = this.MpPotPrice();
+        if (this.gold < p) { this.Toast(Tr.T("toast.nogold", "金币不足")); return false; }
+        this.gold = this.gold - p; this.mpPot = this.mpPot + 10;
+        this.Toast("购入魔法药 ×10"); return true;
+    }
+    public double SkillMpCost(int idx) {
+        double b = 14;
+        if (this.cls == 0) {
+            b = idx == 1 ? 8 : (idx == 2 ? 13 : (idx == 4 ? 16 : (idx == 5 ? 22 : (idx == 6 ? 18 : 26))));
+        } else if (this.cls == 1) {
+            b = idx == 0 ? 10 : (idx == 1 ? 16 : (idx == 2 ? 25 : (idx == 4 ? 20 : (idx == 5 ? 28 : 36))));
+        } else {
+            b = idx == 3 ? 14 : (idx == 4 ? 18 : (idx == 5 ? 24 : (idx == 6 ? 22 : 30)));
+        }
+        return Math.Floor(b * (1.0 + this.level * 0.035) * (1.0 + this.rb * 0.10));
+    }
+    public bool TrySpendMp(int idx) {
+        double cost = this.SkillMpCost(idx);
+        if (this.mp < cost) { return false; }
+        this.mp = this.mp - cost;
+        return true;
     }
     public bool BuySunPot5() {
         double p = this.SunPotPrice();
@@ -445,10 +481,10 @@ public partial class LgGame {
         if (r < 2 || t < 4) { return 0; }
         if (r >= 5) { return 0.32; } if (r == 4) { return 0.22; } if (r == 3) { return 0.14; } return 0.08;
     }
-    // 怪物等级压制经验系数（高过怪物 6 级起阶梯衰减，最低保底 10%；越级打高 5+ 级怪享 +10% 历练加成）
+    // 怪物等级压制经验系数（高过怪物 6 级起阶梯衰减，最低保底 10%；越级打高 5+ 级怪享 +20% 历练加成）
     public double ExpLevelMul(int monLv) {
         int diff = this.level - monLv;
-        if (diff <= -5) { return 1.10; }
+        if (diff <= -5) { return 1.20; }
         if (diff <= 5) { return 1.0; }
         if (diff <= 10) { return 1.0 - (diff - 5) * 0.08; }
         if (diff <= 15) { return 0.60 - (diff - 10) * 0.07; }
@@ -459,13 +495,14 @@ public partial class LgGame {
         LgFighter f = new LgFighter();
         int L = this.level;
         double rm = this.RbMul();
-        double[] mk = new double[] { 1.04, 1.12, 1.00 };
-        double[] dk = new double[] { 1.4, 0.7, 1.0 };
-        double[] hk = new double[] { 20, 12, 16 };
-        double mn0 = (1 + L * 0.55) * mk[this.cls] * rm; double mx0 = (3 + L * 1.15) * mk[this.cls] * rm;
-        double d0 = L * 0.22 * dk[this.cls] * rm; double d1 = L * 0.48 * dk[this.cls] * rm;
-        double m0 = L * 0.18 * (this.cls == 1 ? 1.2 : 1.0) * rm; double m1 = L * 0.4 * (this.cls == 1 ? 1.2 : 1.0) * rm;
-        double hpv = (40 + L * hk[this.cls]) * rm;
+        // 经典 1.76 角色基础成长（白板属性克制，装备与极品词条成为核心提升来源）
+        double[] mk = new double[] { 1.00, 1.05, 0.96 };
+        double[] dk = new double[] { 1.35, 0.65, 1.00 };
+        double[] hk = new double[] { 13.0, 6.5, 9.5 };
+        double mn0 = (1.5 + L * 0.18) * mk[this.cls] * rm; double mx0 = (3.0 + L * 0.36) * mk[this.cls] * rm;
+        double d0 = L * 0.08 * dk[this.cls] * rm; double d1 = L * 0.18 * dk[this.cls] * rm;
+        double m0 = L * 0.07 * (this.cls == 1 ? 1.2 : 1.0) * rm; double m1 = L * 0.16 * (this.cls == 1 ? 1.2 : 1.0) * rm;
+        double hpv = (48 + L * hk[this.cls]) * rm;
         double luck = 0; double crit = 0.03;
         double pen = 0; double critDmg = 1.6; double leech = 0; double thorns = 0; double mutDr = 0; double para = 0;
         bool stealthB = false; bool reviveB = false; bool antiPara = false; bool antiStealth = false;
@@ -541,6 +578,7 @@ public partial class LgGame {
         f.mnMin = Math.Floor(mn0 * am); f.mnMax = Math.Floor(mx0 * am);
         f.defMin = Math.Floor(d0); f.defMax = Math.Floor(d1); f.mdefMin = Math.Floor(m0); f.mdefMax = Math.Floor(m1);
         f.maxHp = Math.Floor(hpv * hm); f.hp = f.maxHp;
+        f.maxMp = Math.Floor((this.cls == 1 ? 45 + L * 9.5 : (this.cls == 2 ? 38 + L * 7.5 : 30 + L * 4.5)) * rm * (1 + 0.05 * this.realm));
         f.luck = luck; f.crit = Math.Min(0.85, crit);
         f.critDmg = critDmg; f.pen = Math.Min(0.55, pen); f.leech = Math.Min(0.35, leech); f.thorns = Math.Min(0.35, thorns);
         f.paraChance = Math.Min(0.30, para); f.stealthBook = stealthB; f.reviveBook = reviveB;
@@ -576,6 +614,8 @@ public partial class LgGame {
         this.me = f;
         this.dirty = false;
         if (this.hp > f.maxHp) { this.hp = f.maxHp; }
+        if (this.mp > f.maxMp) { this.mp = f.maxMp; }
+        if (this.mp < 0) { this.mp = 0; }
     }
     public double Power() { if (this.dirty) { this.Refresh(); } return this.me.Power(); }
     public LgFighter Snapshot() { if (this.dirty) { this.Refresh(); } return this.me.Clone(); }
@@ -598,6 +638,7 @@ public partial class LgGame {
             this.dirty = true;
             this.Refresh();
             this.hp = this.me.maxHp;
+            this.mp = this.me.maxMp;
             this.Ev(ELevel, this.level, 0, 0, 0, null);
             for (int k = 1; k < LgData.SkillCount; k = k + 1) {
                 if (this.SkillOpen(k) && this.skillLv[k] == 0) {
@@ -638,7 +679,7 @@ public partial class LgGame {
             }
         }
         this.GrantRebirthSkillBreak();
-        this.dirty = true; this.Refresh(); this.hp = this.me.maxHp;
+        this.dirty = true; this.Refresh(); this.hp = this.me.maxHp; this.mp = this.me.maxMp;
         this.Broadcast(Tr.F("bc.rebirth", "【播报】{0} 完成第 {1} 次转生，等级上限提升至 {2}！", this.name, LgData.I(this.rb), LgData.I(this.LevelCap())), 0xFFFFD04A);
         this.Ev(EBig, this.rb, 0, 0, 0, Tr.T("big.rebirth", "转生成功"));
         this.needImmediateSave = true;
@@ -810,31 +851,61 @@ public partial class LgGame {
     }
     double ItemKey(LgItem it) { return it.rar * 100000 + it.il * 100 + (11 - it.slot); }
 
+    public int MaxUnlockedMapOrder() {
+        int best = 0;
+        for (int i = 0; i < LgData.MapCount; i = i + 1) {
+            if (this.MapOpen(LgData.MapOrder[i])) { best = i; }
+        }
+        return best;
+    }
     public LgItem RollItem(int il, int minRar, double luckBonus) {
+        int oi = Math.Max(LgData.MapOrderIdx(this.map), this.MaxUnlockedMapOrder());
+        return this.RollItemForMap(il, minRar, 5, luckBonus, oi);
+    }
+    public LgItem RollItemForMap(int il, int minRar, int maxRar, double luckBonus, int mapOrderIdx) {
         double r = this.rngDrop.Unit() * 100;
         double up = luckBonus;
-        int rar = r < 0.04 + up * 0.04 ? 5 : (r < 0.5 + up * 0.3 ? 4 : (r < 3.5 + up * 1.5 ? 3 : (r < 14 + up * 3 ? 2 : (r < 40 ? 1 : 0))));
+        int rar = r < 0.02 + up * 0.03 ? 5 : (r < 0.30 + up * 0.22 ? 4 : (r < 2.2 + up * 1.1 ? 3 : (r < 10.5 + up * 2.5 ? 2 : (r < 34 ? 1 : 0))));
+        if (rar > maxRar) { rar = maxRar; }
         if (rar < minRar) { rar = minRar; }
-        int slot = this.rngDrop.Range(10);
-        int[] map = new int[] { 0, 1, 2, 3, 4, 6, 8, 9, 10, 11 };
-        int s = map[slot];
+        int[] allSlots = new int[] { 0, 1, 2, 3, 4, 6, 8, 9, 10, 11 };
+        List<int> pool = new List<int>();
+        for (int i = 0; i < allSlots.Length; i = i + 1) {
+            if (LgData.SlotUnlockOrder(allSlots[i]) <= mapOrderIdx) { pool.Add(allSlots[i]); }
+        }
+        int s = pool.Count > 0 ? pool[this.rngDrop.Range(pool.Count)] : 0;
         int c = this.rngDrop.Range(100) < 85 ? this.cls : this.rngDrop.Range(3);
         int coef = 80 + this.rngDrop.Range(41);
-        if (this.rngDrop.Range(100) < 6) { coef = coef + 20 + this.rngDrop.Range(30); }
+        if (this.rngDrop.Range(100) < 5) { coef = coef + 20 + this.rngDrop.Range(30); }
         int lv = il + this.rngDrop.Range(5) - 2;
         if (lv < 1) { lv = 1; }
         LgItem res = LgItem.Make(s, lv, rar, coef, c);
-        if (rar >= 2 && this.rngDrop.Range(100) < (rar >= 4 ? 38 : (rar == 3 ? 22 : 12))) {
+        if (rar >= 2 && this.rngDrop.Range(100) < (rar >= 4 ? 36 : (rar == 3 ? 20 : 10))) {
             res.talent = 1 + this.rngDrop.Range(6);
         }
         return res;
     }
 
-    // ---------------- 地图挂机 ----------------
-    public bool MapOpen(int m) { return m >= 0 && m < LgData.MapCount && this.level >= LgData.MapLv[m] && this.rb >= LgData.MapRb[m]; }
+    // ---------------- 地图挂机（无等级门槛，击败上一张图首领即解锁下一张图） ----------------
+    public bool MapOpen(int m) {
+        if (m < 0 || m >= LgData.MapCount) { return false; }
+        if (this.tourUnlockAll) { return true; }
+        int oi = LgData.MapOrderIdx(m);
+        if (oi <= 0) { return true; }
+        return this.mbFirst[LgData.MapOrder[oi - 1]];
+    }
+    public double MapRecPow(int m) {
+        int ml = LgData.MonLv(m, 1);
+        return Math.Floor(LgFighter.Monster("", ml, 1.0, 0).Power() * 1.15);
+    }
     public void GoMap(int m) {
         if (m < 0 || m >= LgData.MapCount) { return; }
-        if (!this.MapOpen(m)) { this.Toast(Tr.F("toast.needlv", "需要 {0}", LgGame.ReqText(LgData.MapRb[m], LgData.MapLv[m]))); return; }
+        if (!this.MapOpen(m)) {
+            int oi = LgData.MapOrderIdx(m);
+            string prevBoss = oi > 0 ? LgData.MonBase(LgData.MapOrder[oi - 1] * 4 + 3) : "";
+            this.Toast("请先击败「" + prevBoss + "」解锁此地图");
+            return;
+        }
         this.map = m; this.mobs.Clear(); this.drops.Clear(); this.target = null; this.hunting = true;
         this.hx = 350; this.hy = 150;
         this.HLog(Tr.F("log.goto", "【提示】传送至「{0}」，开始自动挂机……", LgData.T("map", LgData.Map, m)), 0xFFFFD04A);
@@ -869,7 +940,7 @@ public partial class LgGame {
             m.f.name = "黄金财宝地精";
             m.f.maxHp = Math.Floor(m.f.maxHp * 2.6); m.f.hp = m.f.maxHp;
             m.f.mnMin = 0; m.f.mnMax = 0; m.f.speed = 1.6;
-        } else if (ar < 165) {
+        } else if (ar < 165 && LgData.MapOrderIdx(this.map) >= 1) {
             m.affix = 1 + this.rng.Range(3);
             if (m.affix == 1) {
                 m.f.name = "[狂暴]" + m.f.name;
@@ -903,6 +974,7 @@ public partial class LgGame {
             if (this.drops[di].age >= this.drops[di].life) { this.drops.RemoveAt(di); } else { di = di + 1; }
         }
         if (this.hpPotCd > 0) { this.hpPotCd = Math.Max(0, this.hpPotCd - dt); }
+        if (this.mpPotCd > 0) { this.mpPotCd = Math.Max(0, this.mpPotCd - dt); }
         if (this.sunPotCd > 0) { this.sunPotCd = Math.Max(0, this.sunPotCd - dt); }
         this.potCd = Math.Max(this.hpPotCd, this.sunPotCd);
         if (this.elixirT > 0) {
@@ -931,14 +1003,18 @@ public partial class LgGame {
             if (this.hotT <= 0) { this.hotRem = 0; }
         }
         if (this.feverT > 0) { this.feverT = Math.Max(0, this.feverT - dt); }
-        if (!this.hunting) { this.hp = Math.Min(this.me.maxHp, this.hp + this.me.maxHp * 0.05 * dt); return; }
+        if (!this.hunting) {
+            this.hp = Math.Min(this.me.maxHp, this.hp + this.me.maxHp * 0.015 * dt);
+            this.mp = Math.Min(this.me.maxMp, this.mp + this.me.maxMp * 0.025 * dt);
+            return;
+        }
         if (this.dirty) { this.Refresh(); }
         this.sessTime = this.sessTime + dt;
         this.atkAnim = Math.Max(0, this.atkAnim - dt);
         this.skillAnim = Math.Max(0, this.skillAnim - dt);
         if (this.deadT > 0) {
             this.deadT = this.deadT - dt;
-            if (this.deadT <= 0) { this.hp = this.me.maxHp; this.potShield = 0; this.potShieldT = 0; this.hotT = 0; this.hotRem = 0; this.hx = 350; this.hy = 150; this.HLog(Tr.T("log.revive", "【提示】原地复活，继续挂机。"), 0xFFFFD04A); }
+            if (this.deadT <= 0) { this.hp = this.me.maxHp; this.mp = this.me.maxMp; this.outCombatT = 0; this.potShield = 0; this.potShieldT = 0; this.hotT = 0; this.hotRem = 0; this.hx = 350; this.hy = 150; this.HLog(Tr.T("log.revive", "【提示】原地复活，继续挂机。"), 0xFFFFD04A); }
             return;
         }
         if (this.autoPot) {
@@ -947,6 +1023,7 @@ public partial class LgGame {
             double hpLine = Math.Min(0.92, (this.hpPotPct + stBonus) / 100.0);
             if (this.sunPotCd <= 0 && this.hp < this.me.maxHp * sunLine && this.sunPot > 0) { this.DrinkSunPot(true); }
             if (this.hpPotCd <= 0 && this.hp < this.me.maxHp * hpLine && this.hpPot > 0) { this.DrinkHpPot(true); }
+            if (this.mpPotCd <= 0 && this.mp < this.me.maxMp * 0.35 && this.mpPot > 0) { this.DrinkMpPot(true); }
         }
         // 刷怪
         int alive = 0;
@@ -1122,7 +1199,17 @@ public partial class LgGame {
                 if (d > 0) { this.Damage(t, d, false, true); }
             }
         }
-        if (!inCombat) { this.hp = Math.Min(this.me.maxHp, this.hp + this.me.maxHp * 0.03 * dt); }
+        // 脱战 3.5 秒后才缓慢自然回复，战斗中几乎不回血/极慢回蓝，逼出真实药水消耗
+        if (inCombat) {
+            this.outCombatT = 0;
+            this.mp = Math.Min(this.me.maxMp, this.mp + this.me.maxMp * 0.004 * dt);
+        } else {
+            this.outCombatT = this.outCombatT + dt;
+            if (this.outCombatT >= 3.5) {
+                this.hp = Math.Min(this.me.maxHp, this.hp + this.me.maxHp * 0.012 * dt);
+                this.mp = Math.Min(this.me.maxMp, this.mp + this.me.maxMp * 0.018 * dt);
+            }
+        }
     }
 
     void CastVfx(int sid, double x, double y) { this.skillAnim = 0.56; this.skillVfxId = sid; this.skillX = x; this.skillY = y; }
@@ -1132,31 +1219,31 @@ public partial class LgGame {
         this.skT1 = this.skT1 - dt; this.skT2 = this.skT2 - dt; this.skT3 = this.skT3 - dt;
         this.skT4 = this.skT4 - dt; this.skT5 = this.skT5 - dt; this.skT6 = this.skT6 - dt; this.skT7 = this.skT7 - dt;
         if (c == 0) {
-            if (this.SkillCanCastHunt(1, t) && this.skT1 <= 0) { this.skT1 = 6 * this.SkillCdMul(1); this.CastVfx(b + 1, this.hx, this.hy); this.Ev(ESkill, 1, t.x, t.y, b + 1, null); this.Aoe(t, 115, this.SkillV(1) / 100.0, 99); }
-            if (this.SkillCanCastHunt(2, t) && this.skT2 <= 0) { this.skT2 = 10 * this.SkillCdMul(2); this.CastVfx(b + 2, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 2, null); this.HitMob(t, 1 + this.SkillV(2) / 100.0, true); }
-            if (this.SkillCanCastHunt(4, t) && this.skT4 <= 0) { this.skT4 = 8 * this.SkillCdMul(4); this.CastVfx(b + 4, t.x, t.y); this.Ev(ESkill, 1, t.x, t.y, b + 4, null); this.Aoe(t, 140, this.SkillV(4) / 100.0, 99); }
-            if (this.SkillCanCastHunt(5, t) && this.skT5 <= 0) { this.skT5 = 14 * this.SkillCdMul(5); this.CastVfx(b + 5, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 5, null); this.Aoe(t, 175, this.SkillV(5) / 100.0, 5); }
-            if (this.SkillCanCastHunt(6, t) && this.skT6 <= 0) { this.skT6 = 11 * this.SkillCdMul(6); this.CastVfx(b + 6, t.x, t.y); this.Ev(ESkill, 1, t.x, t.y, b + 6, null); this.Aoe(t, 160, this.SkillV(6) / 100.0, 4); }
-            if (this.SkillCanCastHunt(7, t) && this.skT7 <= 0) { this.skT7 = 16 * this.SkillCdMul(7); this.CastVfx(b + 7, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 7, null); this.HitMob(t, 1 + this.SkillV(7) / 100.0, true); }
+            if (this.SkillCanCastHunt(1, t) && this.skT1 <= 0 && this.TrySpendMp(1)) { this.skT1 = 6 * this.SkillCdMul(1); this.CastVfx(b + 1, this.hx, this.hy); this.Ev(ESkill, 1, t.x, t.y, b + 1, null); this.Aoe(t, 115, this.SkillV(1) / 100.0, 99); }
+            if (this.SkillCanCastHunt(2, t) && this.skT2 <= 0 && this.TrySpendMp(2)) { this.skT2 = 10 * this.SkillCdMul(2); this.CastVfx(b + 2, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 2, null); this.HitMob(t, 1 + this.SkillV(2) / 100.0, true); }
+            if (this.SkillCanCastHunt(4, t) && this.skT4 <= 0 && this.TrySpendMp(4)) { this.skT4 = 8 * this.SkillCdMul(4); this.CastVfx(b + 4, t.x, t.y); this.Ev(ESkill, 1, t.x, t.y, b + 4, null); this.Aoe(t, 140, this.SkillV(4) / 100.0, 99); }
+            if (this.SkillCanCastHunt(5, t) && this.skT5 <= 0 && this.TrySpendMp(5)) { this.skT5 = 14 * this.SkillCdMul(5); this.CastVfx(b + 5, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 5, null); this.Aoe(t, 175, this.SkillV(5) / 100.0, 5); }
+            if (this.SkillCanCastHunt(6, t) && this.skT6 <= 0 && this.TrySpendMp(6)) { this.skT6 = 11 * this.SkillCdMul(6); this.CastVfx(b + 6, t.x, t.y); this.Ev(ESkill, 1, t.x, t.y, b + 6, null); this.Aoe(t, 160, this.SkillV(6) / 100.0, 4); }
+            if (this.SkillCanCastHunt(7, t) && this.skT7 <= 0 && this.TrySpendMp(7)) { this.skT7 = 16 * this.SkillCdMul(7); this.CastVfx(b + 7, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 7, null); this.HitMob(t, 1 + this.SkillV(7) / 100.0, true); }
         } else if (c == 1) {
-            if (this.SkillCanCastHunt(0, t) && this.skT3 <= 0) { this.skT3 = 4.5 * this.SkillCdMul(0); this.CastVfx(b + 0, t.x, t.y); this.Ev(ESkill, 0, t.x, t.y, b + 0, null); this.HitMob(t, 1 + this.SkillV(0) / 100.0, true); }
-            if (this.SkillCanCastHunt(1, t) && this.skT1 <= 0) { this.skT1 = 7.5 * this.SkillCdMul(1); this.CastVfx(b + 1, t.x, t.y); this.Ev(ESkill, 1, t.x, t.y, b + 1, null); this.Aoe(t, 165, this.SkillV(1) / 100.0, 3); }
-            if (this.SkillCanCastHunt(2, t) && this.skT2 <= 0) { this.skT2 = 14 * this.SkillCdMul(2); this.CastVfx(b + 2, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 2, null); this.Aoe(t, 230, this.SkillV(2) / 100.0, 6); }
-            if (this.SkillCanCastHunt(4, t) && this.skT4 <= 0) { this.skT4 = 11 * this.SkillCdMul(4); this.CastVfx(b + 4, t.x, t.y); this.Ev(ESkill, 1, t.x, t.y, b + 4, null); this.Aoe(t, 170, this.SkillV(4) / 100.0, 5); }
-            if (this.SkillCanCastHunt(5, t) && this.skT5 <= 0) { this.skT5 = 16 * this.SkillCdMul(5); this.CastVfx(b + 5, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 5, null); this.HitMob(t, 1 + this.SkillV(5) / 100.0, true); }
+            if (this.SkillCanCastHunt(0, t) && this.skT3 <= 0 && this.TrySpendMp(0)) { this.skT3 = 4.5 * this.SkillCdMul(0); this.CastVfx(b + 0, t.x, t.y); this.Ev(ESkill, 0, t.x, t.y, b + 0, null); this.HitMob(t, 1 + this.SkillV(0) / 100.0, true); }
+            if (this.SkillCanCastHunt(1, t) && this.skT1 <= 0 && this.TrySpendMp(1)) { this.skT1 = 7.5 * this.SkillCdMul(1); this.CastVfx(b + 1, t.x, t.y); this.Ev(ESkill, 1, t.x, t.y, b + 1, null); this.Aoe(t, 165, this.SkillV(1) / 100.0, 3); }
+            if (this.SkillCanCastHunt(2, t) && this.skT2 <= 0 && this.TrySpendMp(2)) { this.skT2 = 14 * this.SkillCdMul(2); this.CastVfx(b + 2, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 2, null); this.Aoe(t, 230, this.SkillV(2) / 100.0, 6); }
+            if (this.SkillCanCastHunt(4, t) && this.skT4 <= 0 && this.TrySpendMp(4)) { this.skT4 = 11 * this.SkillCdMul(4); this.CastVfx(b + 4, t.x, t.y); this.Ev(ESkill, 1, t.x, t.y, b + 4, null); this.Aoe(t, 170, this.SkillV(4) / 100.0, 5); }
+            if (this.SkillCanCastHunt(5, t) && this.skT5 <= 0 && this.TrySpendMp(5)) { this.skT5 = 16 * this.SkillCdMul(5); this.CastVfx(b + 5, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 5, null); this.HitMob(t, 1 + this.SkillV(5) / 100.0, true); }
             // 6 号技能「护体灵环」为纯被动减伤+气血，不再额外触发全屏 AOE
-            if (this.SkillCanCastHunt(7, t) && this.skT7 <= 0) { this.skT7 = 22 * this.SkillCdMul(7); this.CastVfx(b + 7, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 7, null); this.Aoe(t, 210, this.SkillV(7) / 100.0, 6); }
+            if (this.SkillCanCastHunt(7, t) && this.skT7 <= 0 && this.TrySpendMp(7)) { this.skT7 = 22 * this.SkillCdMul(7); this.CastVfx(b + 7, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 7, null); this.Aoe(t, 210, this.SkillV(7) / 100.0, 6); }
         } else {
-            if (this.SkillCanCastHunt(3, t) && this.skT2 <= 0 && this.hp < this.me.maxHp * 0.72) { this.skT2 = 8 * this.SkillCdMul(3); this.hp = Math.Min(this.me.maxHp, this.hp + this.me.heal); this.CastVfx(b + 3, this.hx, this.hy); this.Ev(ESkill, 0, this.hx, this.hy, b + 3, null); }
-            if (this.SkillCanCastHunt(4, t) && this.skT4 <= 0) { this.skT4 = 9 * this.SkillCdMul(4); this.CastVfx(b + 4, t.x, t.y); this.Ev(ESkill, 1, t.x, t.y, b + 4, null); this.Aoe(t, 190, this.SkillV(4) / 100.0, 99); }
-            if (this.SkillCanCastHunt(5, t) && this.skT5 <= 0) {
+            if (this.SkillCanCastHunt(3, t) && this.skT2 <= 0 && this.hp < this.me.maxHp * 0.72 && this.TrySpendMp(3)) { this.skT2 = 8 * this.SkillCdMul(3); this.hp = Math.Min(this.me.maxHp, this.hp + this.me.heal); this.CastVfx(b + 3, this.hx, this.hy); this.Ev(ESkill, 0, this.hx, this.hy, b + 3, null); }
+            if (this.SkillCanCastHunt(4, t) && this.skT4 <= 0 && this.TrySpendMp(4)) { this.skT4 = 9 * this.SkillCdMul(4); this.CastVfx(b + 4, t.x, t.y); this.Ev(ESkill, 1, t.x, t.y, b + 4, null); this.Aoe(t, 190, this.SkillV(4) / 100.0, 99); }
+            if (this.SkillCanCastHunt(5, t) && this.skT5 <= 0 && this.TrySpendMp(5)) {
                 this.skT5 = 13 * this.SkillCdMul(5); this.CastVfx(b + 5, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 5, null);
                 bool[] cr = new bool[1]; double dm = LgDuel.Hit(this.me, t.f, 1 + this.SkillV(5) / 100.0, this.rng, cr);
                 this.Damage(t, dm, true, false);
                 this.hp = Math.Min(this.me.maxHp, this.hp + Math.Floor(dm * 0.55));
             }
-            if (this.SkillCanCastHunt(6, t) && this.skT6 <= 0) { this.skT6 = 11 * this.SkillCdMul(6); this.CastVfx(b + 6, t.x, t.y); this.Ev(ESkill, 1, t.x, t.y, b + 6, null); this.Aoe(t, 200, this.SkillV(6) / 100.0, 6); }
-            if (this.SkillCanCastHunt(7, t) && this.skT7 <= 0) {
+            if (this.SkillCanCastHunt(6, t) && this.skT6 <= 0 && this.TrySpendMp(6)) { this.skT6 = 11 * this.SkillCdMul(6); this.CastVfx(b + 6, t.x, t.y); this.Ev(ESkill, 1, t.x, t.y, b + 6, null); this.Aoe(t, 200, this.SkillV(6) / 100.0, 6); }
+            if (this.SkillCanCastHunt(7, t) && this.skT7 <= 0 && this.TrySpendMp(7)) {
                 this.skT7 = 15 * this.SkillCdMul(7); this.CastVfx(b + 7, t.x, t.y); this.Ev(ESkill, 2, t.x, t.y, b + 7, null);
                 this.Aoe(t, 220, this.SkillV(7) / 100.0, 99);
                 this.hp = Math.Min(this.me.maxHp, this.hp + this.me.maxHp * 0.12);
@@ -1236,23 +1323,27 @@ public partial class LgGame {
         if (lvMul < 0.999) { kline = kline + "（等级压制 -" + LgData.I((int)Math.Round((1.0 - lvMul) * 100)) + "%）"; }
         else if (lvMul > 1.001) { kline = kline + "（越级历练 +" + LgData.I((int)Math.Round((lvMul - 1.0) * 100)) + "%）"; }
         this.HLog(kline, lvMul < 0.5 ? 0xFFB0A898 : 0xFFE8E0D0);
-        // 精英与黄金地精专属爆装
+        // 精英与黄金地精专属爆装（按当前地图阶梯限制掉落部位、品质上限与稀有材料）
+        int oi = LgData.MapOrderIdx(this.map);
+        int mapMaxRar = oi == 0 ? 2 : (oi <= 2 ? 3 : (oi <= 4 ? 4 : 5));
         if (m.affix == 4) {
-            this.stones = this.stones + 8;
-            bool gotKey = this.rng.Range(100) < 50;
+            if (oi >= 1) { this.stones = this.stones + 6; }
+            bool gotKey = oi >= 2 && this.rng.Range(100) < 40;
             if (gotKey) { this.keys = this.keys + 1; this.SpawnDrop(m.x, m.y, 4, 0xFFFFD04A, "寻宝钥匙"); }
-            LgItem git = this.RollItem(ml + 3, 3, 1.5 + this.me.luck);
+            int gMin = Math.Min(mapMaxRar, oi == 0 ? 2 : 3);
+            LgItem git = this.RollItemForMap(ml + 3, gMin, Math.Min(5, mapMaxRar + 1), 1.2 + this.me.luck, oi);
             this.dropRar[git.rar] = this.dropRar[git.rar] + 1;
             this.AddItem(git);
             this.SpawnDrop(m.x, m.y, git.rar, LgData.RarColor[git.rar], git.Name());
             this.Ev(EDrop, git.rar, m.x, m.y, git.rar, git.Name());
-            this.HLogK("【财宝爆发】拦截黄金地精！爆出 " + LgData.T("rar", LgData.Rar, git.rar) + "·" + git.Name() + "、强化石×8" + (gotKey ? "、寻宝钥匙×1！" : "！"), 0xFFFFD04A, 1);
+            this.HLogK("【财宝爆发】拦截黄金地精！爆出 " + LgData.T("rar", LgData.Rar, git.rar) + "·" + git.Name() + (oi >= 1 ? "、强化石×6" : "") + (gotKey ? "、寻宝钥匙×1！" : "！"), 0xFFFFD04A, 1);
         } else {
-            double dropP = 0.075 + this.map * 0.003 + (m.affix > 0 ? 0.35 : 0.0);
-            if (m.affix > 0) { this.stones = this.stones + 3; }
+            double dropP = 0.045 + Math.Min(0.035, oi * 0.0025) + (m.affix > 0 ? 0.30 : 0.0);
+            if (m.affix > 0 && oi >= 1) { this.stones = this.stones + 2; }
             double r = this.rng.Unit();
             if (r < dropP) {
-                LgItem it = this.RollItem(ml + (m.affix > 0 ? 2 : 0), m.affix > 0 ? 2 : 0, this.me.luck + (m.affix > 0 ? 0.6 : 0));
+                int minR = m.affix > 0 ? Math.Min(mapMaxRar, 2) : 0;
+                LgItem it = this.RollItemForMap(ml + (m.affix > 0 ? 2 : 0), minR, mapMaxRar, this.me.luck + (m.affix > 0 ? 0.5 : 0), oi);
                 this.dropRar[it.rar] = this.dropRar[it.rar] + 1;
                 bool kept = this.AddItem(it);
                 if (it.rar >= 2) { this.HLogK(kept ? Tr.F("log.drop", "【掉落】{0}·{1}", LgData.T("rar", LgData.Rar, it.rar), it.Name()) : Tr.F("log.dropauto", "【掉落】{0}·{1}（已自动回收）", LgData.T("rar", LgData.Rar, it.rar), it.Name()), LgData.RarColor[it.rar], 1); }
@@ -1261,17 +1352,19 @@ public partial class LgGame {
                 if (it.rar >= 4) { this.Broadcast(Tr.F("bc.drop", "【播报】{0} 在{1}击杀{2}", this.name, LgData.T("map", LgData.Map, this.map), m.f.name) + Tr.F("bc.drop2", "，获得{0}！", LgData.T("rar", LgData.Rar, it.rar) + "·" + it.Name()), LgData.RarColor[it.rar]); this.needImmediateSave = true; }
             }
         }
+        // 材料严格按地图阶梯解锁产出（新手村不再掉落宝石/符文/传说矿石等高阶资源）
         double r2 = this.rng.Unit();
-        if (r2 < 0.05) { this.stones = this.stones + 1 + this.map / 3; }
-        else if (r2 < 0.075) { this.iron = this.iron + 1; }
-        else if (r2 < 0.095) { this.pages = this.pages + 1; }
-        else if (r2 < 0.104) { int gt = this.rng.Range(LgData.GemTypes); this.gemInv[gt * 12 + 1] = this.gemInv[gt * 12 + 1] + 1; this.SpawnDrop(m.x, m.y, 2, LgData.GemColor[gt], LgData.T("gem", LgData.Gem, gt)); this.HLogK(Tr.F("log.dropgem", "【掉落】{0} 1级", LgData.T("gem", LgData.Gem, gt)), LgData.GemColor[gt], 1); }
-        else if (r2 < 0.106) { this.keys = this.keys + 1; this.SpawnDrop(m.x, m.y, 3, 0xFFFFD04A, Tr.T("cur.keys", "钥匙")); this.HLogK(Tr.T("log.dropkey", "【掉落】寻宝钥匙 ×1"), 0xFFFFD04A, 1); }
-        else if (r2 < 0.135) { this.hpPot = this.hpPot + 1; }
-        else if (r2 < 0.145) { this.legendOre = this.legendOre + 1; }
-        else if (r2 < 0.153) { this.AddRune(Math.Min(5, this.map / 2 + this.rng.Range(2)), 1); }
-        else if (r2 < 0.163) { this.wuxingDust = this.wuxingDust + 1; this.atlasPts = this.atlasPts + 2; }
-        else if (r2 < 0.172) { this.spiritStoneS = this.spiritStoneS + 1; }
+        if (r2 < 0.025) { this.hpPot = this.hpPot + 1; }
+        else if (r2 < 0.048) { this.mpPot = this.mpPot + 1; }
+        else if (oi >= 1 && r2 < 0.088) { this.stones = this.stones + 1 + oi / 4; }
+        else if (oi >= 1 && r2 < 0.106) { this.pages = this.pages + 1; }
+        else if (oi >= 2 && r2 < 0.126) { this.iron = this.iron + 1; }
+        else if (oi >= 3 && r2 < 0.134) { int gt = this.rng.Range(LgData.GemTypes); this.gemInv[gt * 12 + 1] = this.gemInv[gt * 12 + 1] + 1; this.SpawnDrop(m.x, m.y, 2, LgData.GemColor[gt], LgData.T("gem", LgData.Gem, gt)); this.HLogK(Tr.F("log.dropgem", "【掉落】{0} 1级", LgData.T("gem", LgData.Gem, gt)), LgData.GemColor[gt], 1); }
+        else if (oi >= 4 && r2 < 0.140) { this.AddRune(Math.Min(5, oi / 2 + this.rng.Range(2)), 1); }
+        else if (oi >= 5 && r2 < 0.150) { this.wuxingDust = this.wuxingDust + 1; this.atlasPts = this.atlasPts + 2; }
+        else if (oi >= 6 && r2 < 0.158) { this.spiritStoneS = this.spiritStoneS + 1; }
+        else if (oi >= 7 && r2 < 0.165) { this.legendOre = this.legendOre + 1; }
+        else if (oi >= 7 && r2 < 0.168) { this.keys = this.keys + 1; this.SpawnDrop(m.x, m.y, 3, 0xFFFFD04A, Tr.T("cur.keys", "钥匙")); this.HLogK(Tr.T("log.dropkey", "【掉落】寻宝钥匙 ×1"), 0xFFFFD04A, 1); }
         this.CheckAch();
     }
 
@@ -1316,13 +1409,15 @@ public partial class LgGame {
         this.gold = this.gold + g; this.cnt[14] = this.cnt[14] + g;
         this.xiuwei = this.xiuwei + n * Math.Floor(1 + ml * 0.08);
         this.kills = this.kills + n; this.cnt[0] = this.kills;
-        int drops = (int)(n * 0.075);
+        int oi = LgData.MapOrderIdx(this.map);
+        int mapMaxRar = oi == 0 ? 2 : (oi <= 2 ? 3 : (oi <= 4 ? 4 : 5));
+        int drops = (int)(n * 0.048);
         int kept = 0;
         for (int i = 0; i < drops && i < 400; i = i + 1) {
-            LgItem it = this.RollItem(ml, 0, this.me.luck);
+            LgItem it = this.RollItemForMap(ml, 0, mapMaxRar, this.me.luck, oi);
             if (this.AddItem(it)) { kept = kept + 1; }
         }
-        double stGain = Math.Floor(n * 0.05);
+        double stGain = oi >= 1 ? Math.Floor(n * 0.04) : 0;
         this.stones = this.stones + stGain;
         this.offKills = n; this.offExp = xp; this.offGold = g; this.offStones = stGain;
         this.offDrops = drops; this.offKept = kept; this.offLv0 = lv0; this.offLv1 = this.level;

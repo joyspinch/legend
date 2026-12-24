@@ -464,7 +464,7 @@ public partial class LgGame {
     void StartDuel(int kind, int arg, LgFighter foe, double limit, string title) {
         this.StartDuelWith(this.Snapshot(), kind, arg, foe, limit, title);
     }
-    public LgFighter MapBoss(int m) { return LgFighter.Monster(LgData.T("mon", LgData.Mon, m * 4 + 3), LgData.MonLv(m, 3), 7.0, LgData.MonShape[m * 4 + 3]); }
+    public LgFighter MapBoss(int m) { return LgFighter.Monster(LgData.T("mon", LgData.Mon, m * 4 + 3), LgData.MonLv(m, 3), 8.2, LgData.MonShape[m * 4 + 3]); }
     public void FightMapBoss(int m) {
         if (this.InDuel()) { return; }
         if (this.bossTries <= 0) { this.Toast(Tr.T("toast.nobosstry", "今日首领挑战次数已用完")); return; }
@@ -486,7 +486,7 @@ public partial class LgGame {
         this.gold = this.gold + g; this.cnt[14] = this.cnt[14] + g;
         this.GainExp(Math.Floor(60 * Math.Pow(ml, 1.55) * (1 + 0.5 * this.rb)));
         this.stones = this.stones + 5 + m * 2; this.iron = this.iron + 2;
-        this.breakPills = this.breakPills + 1; this.hpPot = this.hpPot + 2;
+        this.breakPills = this.breakPills + 1; this.hpPot = this.hpPot + 2; this.mpPot = this.mpPot + 2;
         this.legendOre = this.legendOre + 1 + m / 3; this.atlasPts = this.atlasPts + 15 + m * 4; this.wuxingDust = this.wuxingDust + 2 + m / 2;
         if (this.rng.Range(100) < 40) { this.AddRune(Math.Min(13, LgData.MapOrderIdx(m) / 2 + this.rng.Range(3)), 1); }
         if (this.rng.Range(100) < 50) { this.oils = this.oils + 1; }

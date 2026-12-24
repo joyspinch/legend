@@ -29,7 +29,7 @@ public partial class LgGame {
         st.Set("stones", LgGame.D(this.stones)); st.Set("iron", LgGame.D(this.iron)); st.Set("pages", LgGame.D(this.pages)); st.Set("keys", LgGame.D(this.keys));
         st.Set("honor", LgGame.D(this.honor)); st.Set("contrib", LgGame.D(this.contrib)); st.Set("xiuwei", LgGame.D(this.xiuwei));
         st.Set("oils", LgGame.D(this.oils)); st.Set("pills", LgGame.D(this.breakPills)); st.SetInt("wepLuck", this.wepLuck); st.SetInt("enhPity", this.enhFailStreak);
-        st.SetInt("hpPot", this.hpPot); st.SetInt("sunPot", this.sunPot); st.SetInt("atkElixir", this.atkElixir); st.SetInt("defElixir", this.defElixir); st.Set("elixirT", LgGame.D(this.elixirT)); st.Set("defElixirT", LgGame.D(this.defElixirT)); st.SetInt("autoPot", this.autoPot ? 1 : 0);
+        st.SetInt("hpPot", this.hpPot); st.SetInt("mpPot", this.mpPot); st.SetInt("sunPot", this.sunPot); st.SetInt("atkElixir", this.atkElixir); st.SetInt("defElixir", this.defElixir); st.Set("elixirT", LgGame.D(this.elixirT)); st.Set("defElixirT", LgGame.D(this.defElixirT)); st.SetInt("autoPot", this.autoPot ? 1 : 0);
         // 设置项持久化
         st.SetInt("setHpPct", this.hpPotPct); st.SetInt("setSunPct", this.sunPotPct);
         st.SetInt("setRetreat", this.autoRetreat ? 1 : 0); st.SetInt("setKeepCoef", this.keepCoefMin);
@@ -144,7 +144,7 @@ public partial class LgGame {
         this.honor = LgGame.P(st.Get("honor", "0")); this.contrib = LgGame.P(st.Get("contrib", "0")); this.xiuwei = LgGame.P(st.Get("xiuwei", "0"));
         this.oils = LgGame.P(st.Get("oils", "0")); this.breakPills = LgGame.P(st.Get("pills", "0")); this.wepLuck = Math.Max(0, Math.Min(7, st.GetInt("wepLuck", 0)));
         this.enhFailStreak = Math.Max(0, Math.Min(7, st.GetInt("enhPity", 0)));
-        this.hpPot = Math.Max(0, st.GetInt("hpPot", 10)); this.sunPot = Math.Max(0, st.GetInt("sunPot", 3));
+        this.hpPot = Math.Max(0, st.GetInt("hpPot", 10)); this.mpPot = Math.Max(0, st.GetInt("mpPot", 18)); this.sunPot = Math.Max(0, st.GetInt("sunPot", 3));
         this.atkElixir = Math.Max(0, st.GetInt("atkElixir", 1)); this.defElixir = Math.Max(0, st.GetInt("defElixir", 1));
         this.elixirT = LgGame.P(st.Get("elixirT", "0")); this.defElixirT = LgGame.P(st.Get("defElixirT", "0"));
         this.autoPot = st.GetInt("autoPot", 1) == 1;

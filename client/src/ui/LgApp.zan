@@ -824,18 +824,21 @@ public partial class LgApp : IGuiHostLoop {
         G.TextC(x + 42 + (w - 52) / 2 + 1, ey + 7, expTxt, 0xD0000000, 10, true);
         G.TextC(x + 42 + (w - 52) / 2, ey + 6, expTxt, 0xFFFFF8E8, 10, true);
         LgFighter f = g.me;
-        double sy = ey + 26;
-        G.TextL(x + 10, sy, Tr.T("stat.hp", "生命"), 0xFFFF8A7A, 13, false); G.TextR(x + w - 10, sy, LgData.N(Math.Max(0, g.hp)) + " / " + LgData.N(f.maxHp), 0xFFFF8A7A, 13, true);
-        LgUi.Bar(x + 10, sy + 8, w - 20, 5, g.hp / f.maxHp, 0xFFA02A2A, 0xFFFF6A5A);
+        double sy = ey + 24;
+        G.TextL(x + 10, sy, Tr.T("stat.hp", "生命"), 0xFFFF8A7A, 12.5, false); G.TextR(x + w - 10, sy, LgData.N(Math.Max(0, g.hp)) + " / " + LgData.N(f.maxHp), 0xFFFF8A7A, 12.5, true);
+        LgUi.Bar(x + 10, sy + 7, w - 20, 5, g.hp / Math.Max(1.0, f.maxHp), 0xFFA02A2A, 0xFFFF6A5A);
+        double my = sy + 21;
+        G.TextL(x + 10, my, "法力", 0xFF7CB8FF, 12.5, false); G.TextR(x + w - 10, my, LgData.N(Math.Max(0, g.mp)) + " / " + LgData.N(f.maxMp), 0xFF7CB8FF, 12.5, true);
+        LgUi.Bar(x + 10, my + 7, w - 20, 5, g.mp / Math.Max(1.0, f.maxMp), 0xFF1E4C9A, 0xFF56A8FF);
         string[] k = new string[] { LgData.T("clsstat", LgData.ClsStat, g.cls), Tr.T("stat.def", "防御"), Tr.T("stat.mdef", "魔防"), Tr.T("stat.luck", "幸运"), Tr.T("stat.crit", "暴击"), Tr.T("stat.power", "战力") };
         string[] v = new string[] { LgData.Rng2(f.mnMin, f.mnMax), LgData.Rng2(f.defMin, f.defMax), LgData.Rng2(f.mdefMin, f.mdefMax), "+" + LgData.N(f.luck), LgData.Pct(f.crit), LgData.N(g.Power()) };
         int[] vc = new int[] { 0xFFFFC07A, 0xFF9ACBFF, 0xFFC09AFF, 0xFF7FE08A, 0xFFFFE07A, 0xFFFFB27A };
         for (int i = 0; i < 6; i = i + 1) {
-            double yy = sy + 26 + i * 20;
-            G.TextL(x + 10, yy, k[i], LgUi.Dim, 13, false);
-            G.TextR(x + w - 10, yy, v[i], vc[i], 13, true);
+            double yy = my + 24 + i * 18.5;
+            G.TextL(x + 10, yy, k[i], LgUi.Dim, 12.5, false);
+            G.TextR(x + w - 10, yy, v[i], vc[i], 12.5, true);
         }
-        double cy = sy + 156;
+        double cy = sy + 162;
         LgArt.Divider(x + w / 2, cy - 15, w - 28);
         string[] ck = new string[] { Tr.T("cur.gold", "金币"), Tr.T("cur.ingot", "元宝"), Tr.T("cur.stones", "强化石"), Tr.T("cur.xw", "修为") };
         string[] cv = new string[] { LgData.N(this.goldShown), LgData.N(g.ingot), LgData.N(g.stones), LgData.N(g.xiuwei) };

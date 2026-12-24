@@ -20,16 +20,19 @@ public class LgItem {
         return it;
     }
     public double Mul() { return LgData.RarMul[this.rar] * this.coef / 100.0 * (1.0 + 0.05 * this.enh); }
-    double L() { return 0.90 + 0.34 * Math.Pow(this.il, 0.95); }
+    // 经典 1.76 小数值成长曲线：前期 1-20 级单件仅 1-6 点主属性，极品系数 +1/+2 价值极高
+    double L() { return 0.55 + 0.18 * Math.Pow(this.il, 0.96); }
     public double MainMin() {
         int s = this.slot;
         double k = s == 0 ? 0.42 : (s == 3 ? 0.16 : (s == 4 || s == 5 ? 0.1 : (s == 6 || s == 7 ? 0.14 : (s == 10 ? 0.1 : 0))));
-        return Math.Floor(this.L() * k * this.Mul());
+        double v = Math.Floor(this.L() * k * this.Mul());
+        return s == 0 && v < 1 ? 1 : v;
     }
     public double MainMax() {
         int s = this.slot;
         double k = s == 0 ? 1.05 : (s == 3 ? 0.42 : (s == 4 || s == 5 ? 0.26 : (s == 6 || s == 7 ? 0.36 : (s == 10 ? 0.22 : 0))));
-        return Math.Floor(this.L() * k * this.Mul());
+        double v = Math.Floor(this.L() * k * this.Mul());
+        return s == 0 && v < 2 ? 2 : v;
     }
     public double DefMin() {
         int s = this.slot;
@@ -39,7 +42,8 @@ public class LgItem {
     public double DefMax() {
         int s = this.slot;
         double k = s == 1 ? 0.42 : (s == 2 ? 0.6 : (s == 4 || s == 5 ? 0.18 : (s == 8 ? 0.28 : (s == 9 ? 0.2 : 0))));
-        return Math.Floor(this.L() * k * this.Mul());
+        double v = Math.Floor(this.L() * k * this.Mul());
+        return s == 2 && v < 1 ? 1 : v;
     }
     public double MdefMin() {
         int s = this.slot;
@@ -125,7 +129,7 @@ public class LgFighter {
     public int cls;
     public int lv;
     public bool isPlayer;
-    public double hp; public double maxHp;
+    public double hp; public double maxHp; public double maxMp;
     public double mnMin; public double mnMax;
     public double defMin; public double defMax;
     public double mdefMin; public double mdefMax;
@@ -162,19 +166,20 @@ public class LgFighter {
         LgFighter f = new LgFighter();
         f.name = name; f.lv = ml; f.shape = shape;
         double m = mul;
-        double early = ml <= 6 ? 0.42 : 1.0;
-        f.maxHp = Math.Floor((28 + 2.2 * Math.Pow(ml, 1.58)) * m); f.hp = f.maxHp;
-        f.mnMin = Math.Floor((1.5 + ml * 0.85) * Math.Sqrt(m) * early); f.mnMax = Math.Floor((3.5 + ml * 1.55) * Math.Sqrt(m) * early);
-        f.defMin = Math.Floor(ml * 0.28 * Math.Sqrt(m)); f.defMax = Math.Floor(ml * 0.55 * Math.Sqrt(m));
-        f.mdefMin = Math.Floor(ml * 0.22 * Math.Sqrt(m)); f.mdefMax = Math.Floor(ml * 0.45 * Math.Sqrt(m));
-        f.speed = 1.25;
+        double early = ml <= 5 ? 0.45 : (ml <= 10 ? 0.68 : (ml <= 16 ? 0.82 : 1.0));
+        double hpBase = ml <= 5 ? 14 : 22;
+        f.maxHp = Math.Floor((hpBase + 1.85 * Math.Pow(ml, 1.52)) * m); f.hp = f.maxHp;
+        f.mnMin = Math.Max(1, Math.Floor((1.4 + ml * 0.68) * Math.Sqrt(m) * early)); f.mnMax = Math.Max(2, Math.Floor((2.8 + ml * 1.24) * Math.Sqrt(m) * early));
+        f.defMin = Math.Floor(ml * 0.18 * Math.Sqrt(m)); f.defMax = Math.Floor(ml * 0.36 * Math.Sqrt(m));
+        f.mdefMin = Math.Floor(ml * 0.15 * Math.Sqrt(m)); f.mdefMax = Math.Floor(ml * 0.30 * Math.Sqrt(m));
+        f.speed = 1.05;
         f.cls = -1;
         return f;
     }
     public LgFighter Clone() {
         LgFighter f = new LgFighter();
         f.name = this.name; f.cls = this.cls; f.lv = this.lv; f.isPlayer = this.isPlayer;
-        f.hp = this.maxHp; f.maxHp = this.maxHp;
+        f.hp = this.maxHp; f.maxHp = this.maxHp; f.maxMp = this.maxMp;
         f.mnMin = this.mnMin; f.mnMax = this.mnMax; f.defMin = this.defMin; f.defMax = this.defMax;
         f.mdefMin = this.mdefMin; f.mdefMax = this.mdefMax; f.luck = this.luck; f.crit = this.crit; f.dr = this.dr;
         f.critDmg = this.critDmg; f.pen = this.pen; f.leech = this.leech; f.thorns = this.thorns;

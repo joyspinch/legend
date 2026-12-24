@@ -478,9 +478,9 @@ public class LgArt {
 
     // 精绘矢量玻璃药瓶图标（0 金创药 1 太阳水 2 狂暴药剂 3 铁壁神水）
     public static void PotionIcon(int kind, double cx, double cy, double r, double t) {
-        int liq = kind == 0 ? 0xFFE63838 : (kind == 1 ? 0xFF2ED88C : (kind == 2 ? 0xFFFF6A18 : 0xFF42A8FF));
-        int hi  = kind == 0 ? 0xFFFF9888 : (kind == 1 ? 0xFFA8FFE0 : (kind == 2 ? 0xFFFFD86A : 0xFFC2EEFF));
-        int rim = kind == 0 ? 0xFFC89A58 : (kind == 1 ? 0xFFFFE27A : (kind == 2 ? 0xFFFFB84A : 0xFF9AD8FF));
+        int liq = kind == 0 ? 0xFFE63838 : (kind == 1 ? 0xFF2ED88C : (kind == 2 ? 0xFFFF6A18 : (kind == 4 ? 0xFF3A78FF : 0xFF42A8FF)));
+        int hi  = kind == 0 ? 0xFFFF9888 : (kind == 1 ? 0xFFA8FFE0 : (kind == 2 ? 0xFFFFD86A : (kind == 4 ? 0xFFB2DCFF : 0xFFC2EEFF)));
+        int rim = kind == 0 ? 0xFFC89A58 : (kind == 1 ? 0xFFFFE27A : (kind == 2 ? 0xFFFFB84A : (kind == 4 ? 0xFF9AC6FF : 0xFF9AD8FF)));
         double pulse = 0.85 + 0.15 * Math.Sin(t * 4.5 + kind);
         G.Glow(cx, cy + r * 0.1, r * 1.45, liq, (int)(115 * pulse));
         // 瓶塞与瓶颈
