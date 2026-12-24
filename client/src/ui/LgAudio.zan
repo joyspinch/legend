@@ -1,0 +1,741 @@
+using System;
+using System.IO;
+using Zan.Desktop.Media;
+using Kit;
+
+// 赤焰远征专属战斗与技能音效引擎（纯程序化合成 WAV，零外部素材）
+// 为三职业普攻、全部主动技能、暴击、破招格挡、喝药、增益与极品掉落提供高辨识度音效，并内置节流防爆音。
+public class LgAudio {
+    const int Rate = 22050;
+    static bool ok;
+    static KRng rng;
+
+    // 普攻与命中
+    static AudioClip sSlash;
+    static AudioClip sStaff;
+    static AudioClip sTalisman;
+    static AudioClip sCrit;
+    static AudioClip sMobDie;
+
+    // 武者技能
+    static AudioClip sWhirlwind;
+    static AudioClip sFlameBlade;
+    static AudioClip sCharge;
+    static AudioClip sSkyCleave;
+    static AudioClip sBloodFrenzy;
+    static AudioClip sWarGod;
+
+    // 术士技能
+    static AudioClip sFireball;
+    static AudioClip sLightning;
+    static AudioClip sMeteor;
+    static AudioClip sIceRoar;
+    static AudioClip sThunder;
+    static AudioClip sApocalypse;
+
+    // 符师技能
+    static AudioClip sHeal;
+    static AudioClip sPoison;
+    static AudioClip sTaiji;
+    static AudioClip sBeast;
+    static AudioClip sYinYang;
+
+    // 战斗交互与掉落
+    static AudioClip sPotion;
+    static AudioClip sBuff;
+    static AudioClip sParry;
+    static AudioClip sDropEpic;
+
+    // 防重叠爆音节流时间戳（ms）
+    static long lastAtkMs;
+    static long lastCritMs;
+    static long lastSkillMs;
+    static long lastDieMs;
+    static long lastDropMs;
+
+    public static void Init(string appName) {
+        LgAudio.Shutdown();
+        if (Environment.GetEnvironmentVariable("KIT_OFFSCREEN") == "1") { return; }
+        if (Environment.GetEnvironmentVariable("KIT_MUTE") == "1" || Environment.GetEnvironmentVariable("ZFT_MUTE") == "1") { return; }
+        if (!Audio.IsOpen()) { return; }
+        bool ready = false;
+        try {
+            LgAudio.rng = new KRng(90210);
+            string dir = Path.Combine(Path.GetTempPath(), appName + "-combat-sfx-v2");
+            if (!Directory.Exists(dir)) { Directory.CreateDirectoryRecursive(dir); }
+
+            LgAudio.sSlash = LgAudio.Make(dir, "slash", LgAudio.SynthSlash(0.14, 1.0));
+            LgAudio.sStaff = LgAudio.Make(dir, "staff", LgAudio.SynthStaffCast(0.16));
+            LgAudio.sTalisman = LgAudio.Make(dir, "talisman", LgAudio.SynthTalisman(0.18));
+            LgAudio.sCrit = LgAudio.Make(dir, "crit", LgAudio.SynthCrit(0.22));
+            LgAudio.sMobDie = LgAudio.Make(dir, "mobdie", LgAudio.SynthMobDie(0.20));
+
+            LgAudio.sWhirlwind = LgAudio.Make(dir, "sk_whirl", LgAudio.SynthWhirlwind());
+            LgAudio.sFlameBlade = LgAudio.Make(dir, "sk_flame", LgAudio.SynthFlameBlade());
+            LgAudio.sCharge = LgAudio.Make(dir, "sk_charge", LgAudio.SynthCharge());
+            LgAudio.sSkyCleave = LgAudio.Make(dir, "sk_sky", LgAudio.SynthSkyCleave());
+            LgAudio.sBloodFrenzy = LgAudio.Make(dir, "sk_blood", LgAudio.SynthBloodFrenzy());
+            LgAudio.sWarGod = LgAudio.Make(dir, "sk_wargod", LgAudio.SynthWarGod());
+
+            LgAudio.sFireball = LgAudio.Make(dir, "sk_fireball", LgAudio.SynthFireball());
+            LgAudio.sLightning = LgAudio.Make(dir, "sk_chain", LgAudio.SynthLightning(0.34, 1.0));
+            LgAudio.sMeteor = LgAudio.Make(dir, "sk_meteor", LgAudio.SynthMeteor());
+            LgAudio.sIceRoar = LgAudio.Make(dir, "sk_ice", LgAudio.SynthIceRoar());
+            LgAudio.sThunder = LgAudio.Make(dir, "sk_thunder", LgAudio.SynthThunder());
+            LgAudio.sApocalypse = LgAudio.Make(dir, "sk_apoc", LgAudio.SynthApocalypse());
+
+            LgAudio.sHeal = LgAudio.Make(dir, "sk_heal", LgAudio.SynthHeal());
+            LgAudio.sPoison = LgAudio.Make(dir, "sk_poison", LgAudio.SynthPoison());
+            LgAudio.sTaiji = LgAudio.Make(dir, "sk_taiji", LgAudio.SynthTaiji());
+            LgAudio.sBeast = LgAudio.Make(dir, "sk_beast", LgAudio.SynthBeast());
+            LgAudio.sYinYang = LgAudio.Make(dir, "sk_yinyang", LgAudio.SynthYinYang());
+
+            LgAudio.sPotion = LgAudio.Make(dir, "potion", LgAudio.SynthPotion());
+            LgAudio.sBuff = LgAudio.Make(dir, "buff", LgAudio.SynthBuff());
+            LgAudio.sParry = LgAudio.Make(dir, "parry", LgAudio.SynthParry());
+            LgAudio.sDropEpic = LgAudio.Make(dir, "drop_epic", LgAudio.SynthDropEpic());
+
+            LgAudio.ok = true;
+            ready = true;
+        } finally {
+            if (!ready) { LgAudio.Shutdown(); }
+        }
+    }
+
+    static void CloseClip(ref AudioClip c) {
+        if (c != null) { c.Close(); c = null; }
+    }
+
+    public static void Shutdown() {
+        LgAudio.ok = false;
+        LgAudio.CloseClip(ref LgAudio.sSlash);
+        LgAudio.CloseClip(ref LgAudio.sStaff);
+        LgAudio.CloseClip(ref LgAudio.sTalisman);
+        LgAudio.CloseClip(ref LgAudio.sCrit);
+        LgAudio.CloseClip(ref LgAudio.sMobDie);
+        LgAudio.CloseClip(ref LgAudio.sWhirlwind);
+        LgAudio.CloseClip(ref LgAudio.sFlameBlade);
+        LgAudio.CloseClip(ref LgAudio.sCharge);
+        LgAudio.CloseClip(ref LgAudio.sSkyCleave);
+        LgAudio.CloseClip(ref LgAudio.sBloodFrenzy);
+        LgAudio.CloseClip(ref LgAudio.sWarGod);
+        LgAudio.CloseClip(ref LgAudio.sFireball);
+        LgAudio.CloseClip(ref LgAudio.sLightning);
+        LgAudio.CloseClip(ref LgAudio.sMeteor);
+        LgAudio.CloseClip(ref LgAudio.sIceRoar);
+        LgAudio.CloseClip(ref LgAudio.sThunder);
+        LgAudio.CloseClip(ref LgAudio.sApocalypse);
+        LgAudio.CloseClip(ref LgAudio.sHeal);
+        LgAudio.CloseClip(ref LgAudio.sPoison);
+        LgAudio.CloseClip(ref LgAudio.sTaiji);
+        LgAudio.CloseClip(ref LgAudio.sBeast);
+        LgAudio.CloseClip(ref LgAudio.sYinYang);
+        LgAudio.CloseClip(ref LgAudio.sPotion);
+        LgAudio.CloseClip(ref LgAudio.sBuff);
+        LgAudio.CloseClip(ref LgAudio.sParry);
+        LgAudio.CloseClip(ref LgAudio.sDropEpic);
+    }
+
+    static AudioClip Make(string dir, string name, float[] pcm) {
+        string path = Path.Combine(dir, name + ".wav");
+        File.WriteAllBytes(path, LgAudio.Wav(pcm));
+        return AudioClip.LoadWav(path);
+    }
+
+    static void Play(AudioClip c, double gain) {
+        if (!LgAudio.ok || Sfx.Muted() || c == null || !c.IsValid()) { return; }
+        double g = gain * Sfx.sfxGain;
+        if (g <= 0.001) { return; }
+        c.Play(g, 0);
+    }
+
+    public static void BasicAtk(int cls) {
+        if (!LgAudio.ok) { return; }
+        long now = DateTime.GetCurrentUnixMilliseconds();
+        if (now - LgAudio.lastAtkMs < 170L) { return; }
+        LgAudio.lastAtkMs = now;
+        if (cls == 0) { LgAudio.Play(LgAudio.sSlash, 0.34); }
+        else if (cls == 1) { LgAudio.Play(LgAudio.sStaff, 0.32); }
+        else { LgAudio.Play(LgAudio.sTalisman, 0.32); }
+    }
+
+    public static void CritHit() {
+        if (!LgAudio.ok) { return; }
+        long now = DateTime.GetCurrentUnixMilliseconds();
+        if (now - LgAudio.lastCritMs < 140L) { return; }
+        LgAudio.lastCritMs = now;
+        LgAudio.Play(LgAudio.sCrit, 0.56);
+    }
+
+    public static void MobDie() {
+        if (!LgAudio.ok) { return; }
+        long now = DateTime.GetCurrentUnixMilliseconds();
+        if (now - LgAudio.lastDieMs < 200L) { return; }
+        LgAudio.lastDieMs = now;
+        LgAudio.Play(LgAudio.sMobDie, 0.36);
+    }
+
+    public static void Potion() { LgAudio.Play(LgAudio.sPotion, 0.55); }
+    public static void Buff() { LgAudio.Play(LgAudio.sBuff, 0.58); }
+    public static void Parry() { LgAudio.Play(LgAudio.sParry, 0.72); }
+
+    public static void DropRare(int rar) {
+        if (!LgAudio.ok) { return; }
+        long now = DateTime.GetCurrentUnixMilliseconds();
+        if (now - LgAudio.lastDropMs < 220L) { return; }
+        LgAudio.lastDropMs = now;
+        LgAudio.Play(LgAudio.sDropEpic, rar >= 4 ? 0.72 : 0.52);
+    }
+
+    // 24 个职业技能专属释放音效（sid: 0..7 武者，8..15 术士，16..23 符师）
+    public static void Skill(int sid) {
+        if (!LgAudio.ok) { return; }
+        long now = DateTime.GetCurrentUnixMilliseconds();
+        if (now - LgAudio.lastSkillMs < 110L) { return; }
+        LgAudio.lastSkillMs = now;
+        if (sid == 0) { LgAudio.Play(LgAudio.sSlash, 0.55); }
+        else if (sid == 1) { LgAudio.Play(LgAudio.sWhirlwind, 0.60); }
+        else if (sid == 2) { LgAudio.Play(LgAudio.sFlameBlade, 0.66); }
+        else if (sid == 3) { LgAudio.Play(LgAudio.sParry, 0.50); }
+        else if (sid == 4) { LgAudio.Play(LgAudio.sCharge, 0.65); }
+        else if (sid == 5) { LgAudio.Play(LgAudio.sSkyCleave, 0.74); }
+        else if (sid == 6) { LgAudio.Play(LgAudio.sBloodFrenzy, 0.64); }
+        else if (sid == 7) { LgAudio.Play(LgAudio.sWarGod, 0.78); }
+        else if (sid == 8) { LgAudio.Play(LgAudio.sFireball, 0.58); }
+        else if (sid == 9) { LgAudio.Play(LgAudio.sLightning, 0.60); }
+        else if (sid == 10) { LgAudio.Play(LgAudio.sMeteor, 0.68); }
+        else if (sid == 11) { LgAudio.Play(LgAudio.sBuff, 0.50); }
+        else if (sid == 12) { LgAudio.Play(LgAudio.sIceRoar, 0.66); }
+        else if (sid == 13) { LgAudio.Play(LgAudio.sThunder, 0.74); }
+        else if (sid == 14) { LgAudio.Play(LgAudio.sBuff, 0.52); }
+        else if (sid == 15) { LgAudio.Play(LgAudio.sApocalypse, 0.78); }
+        else if (sid == 16) { LgAudio.Play(LgAudio.sTalisman, 0.55); }
+        else if (sid == 17) { LgAudio.Play(LgAudio.sBeast, 0.56); }
+        else if (sid == 18) { LgAudio.Play(LgAudio.sPoison, 0.56); }
+        else if (sid == 19) { LgAudio.Play(LgAudio.sHeal, 0.58); }
+        else if (sid == 20) { LgAudio.Play(LgAudio.sPoison, 0.64); }
+        else if (sid == 21) { LgAudio.Play(LgAudio.sTaiji, 0.68); }
+        else if (sid == 22) { LgAudio.Play(LgAudio.sBeast, 0.70); }
+        else if (sid == 23) { LgAudio.Play(LgAudio.sYinYang, 0.74); }
+        else { LgAudio.Play(LgAudio.sFireball, 0.55); }
+    }
+
+    public static void ClassUlt(int cls) {
+        if (cls == 0) { LgAudio.Play(LgAudio.sSkyCleave, 0.80); }
+        else if (cls == 1) { LgAudio.Play(LgAudio.sThunder, 0.80); }
+        else { LgAudio.Play(LgAudio.sYinYang, 0.78); }
+    }
+
+    // ==================== 程序化音频合成器 ====================
+    static float[] Buf(double sec) { return new float[(int)(sec * Rate)]; }
+    static double Noise() { return LgAudio.rng.Unit() * 2.0 - 1.0; }
+    static double Tanh(double x) {
+        if (x > 9) { return 1; }
+        if (x < -9) { return -1; }
+        double e = Math.Exp(2 * x);
+        return (e - 1) / (e + 1);
+    }
+    static void Add(float[] dst, float[] src, double atSec, double gain) {
+        int off = (int)(atSec * Rate);
+        for (int i = 0; i < src.Length; i = i + 1) {
+            int j = off + i;
+            if (j >= 0 && j < dst.Length) { dst[j] = dst[j] + (float)(src[i] * gain); }
+        }
+    }
+    static void SoftClip(float[] b, double drive, double outGain) {
+        for (int i = 0; i < b.Length; i = i + 1) {
+            b[i] = (float)(LgAudio.Tanh(b[i] * drive) * outGain);
+        }
+    }
+
+    // 1. 剑刃挥砍（清脆金属风声 + 轻微刀鸣）
+    static float[] SynthSlash(double sec, double pitch) {
+        float[] b = LgAudio.Buf(sec);
+        double lp = 0; double hp = 0; double prev = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double p = t / sec;
+            double n = LgAudio.Noise();
+            double cut = 0.14 + 0.42 * (1.0 - p);
+            lp = lp + (n - lp) * cut;
+            hp = 0.88 * (hp + lp - prev);
+            prev = lp;
+            double env = Math.Sin(Math.PI * Math.Pow(p, 0.65));
+            double ring = (Math.Sin(2 * Math.PI * (1450 * pitch * (1.0 - 0.15 * p)) * t) * 0.16
+                         + Math.Sin(2 * Math.PI * (2320 * pitch) * t) * 0.08) * Math.Exp(-t * 28);
+            b[i] = (float)((hp * 1.35 * env + ring) * 0.72);
+        }
+        LgAudio.SoftClip(b, 1.3, 0.75);
+        return b;
+    }
+
+    // 2. 法杖施法（清亮火花凝聚 + 发射微鸣）
+    static float[] SynthStaffCast(double sec) {
+        float[] b = LgAudio.Buf(sec);
+        double lp = 0; double ph = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double p = t / sec;
+            double freq = 520 + 680 * p * p;
+            ph = ph + 2 * Math.PI * freq / Rate;
+            double tone = (Math.Sin(ph) * 0.55 + Math.Sin(ph * 2.0) * 0.22) * Math.Sin(Math.PI * p) * Math.Exp(-t * 8);
+            double n = LgAudio.Noise();
+            lp = lp + (n - lp) * 0.25;
+            double spark = (n - lp) * Math.Exp(-t * 20) * 0.35;
+            b[i] = (float)(tone + spark);
+        }
+        LgAudio.SoftClip(b, 1.2, 0.72);
+        return b;
+    }
+
+    // 3. 灵符掷出（纸符破空 + 清越道铃泛音）
+    static float[] SynthTalisman(double sec) {
+        float[] b = LgAudio.Buf(sec);
+        double lp = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double p = t / sec;
+            double n = LgAudio.Noise();
+            lp = lp + (n - lp) * 0.38;
+            double flick = (n - lp) * Math.Sin(Math.PI * Math.Min(1.0, p * 2.2)) * Math.Exp(-t * 26) * 0.65;
+            double bell = (Math.Sin(2 * Math.PI * 1174.66 * t) * 0.35 + Math.Sin(2 * Math.PI * 2349.32 * t) * 0.16) * Math.Exp(-t * 18);
+            b[i] = (float)(flick + bell);
+        }
+        LgAudio.SoftClip(b, 1.2, 0.72);
+        return b;
+    }
+
+    // 4. 暴击重击（干脆利落的金铁爆裂 + 低频拳肉冲击）
+    static float[] SynthCrit(double sec) {
+        float[] b = LgAudio.Buf(sec);
+        double lp = 0; double ph = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double f = 220 * Math.Exp(-t * 18) + 65;
+            ph = ph + 2 * Math.PI * f / Rate;
+            double punch = Math.Sin(ph) * Math.Exp(-t * 16) * 0.9;
+            double n = LgAudio.Noise();
+            lp = lp + (n - lp) * 0.45;
+            double crunch = (n - lp * 0.5) * Math.Exp(-t * 28) * 0.95;
+            double ping = (Math.Sin(2 * Math.PI * 1980 * t) + Math.Sin(2 * Math.PI * 2960 * t) * 0.5) * Math.Exp(-t * 26) * 0.32;
+            b[i] = (float)(punch + crunch + ping);
+        }
+        LgAudio.SoftClip(b, 1.5, 0.80);
+        return b;
+    }
+
+    // 5. 怪物倒地（柔和低沉消散，不刺耳）
+    static float[] SynthMobDie(double sec) {
+        float[] b = LgAudio.Buf(sec);
+        double lp = 0; double ph = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double f = 135 * Math.Exp(-t * 9) + 42;
+            ph = ph + 2 * Math.PI * f / Rate;
+            double body = Math.Sin(ph) * Math.Exp(-t * 14) * 0.75;
+            double n = LgAudio.Noise();
+            lp = lp + (n - lp) * 0.14;
+            b[i] = (float)(body + lp * Math.Exp(-t * 16) * 0.55);
+        }
+        LgAudio.SoftClip(b, 1.2, 0.70);
+        return b;
+    }
+
+    // 6. 旋风斩（双段高速旋风刀光）
+    static float[] SynthWhirlwind() {
+        float[] b = LgAudio.Buf(0.36);
+        LgAudio.Add(b, LgAudio.SynthSlash(0.16, 0.95), 0.0, 0.9);
+        LgAudio.Add(b, LgAudio.SynthSlash(0.18, 1.18), 0.13, 1.0);
+        LgAudio.SoftClip(b, 1.3, 0.78);
+        return b;
+    }
+
+    // 7. 烈焰刀（炽火呼啸 + 重剑劈斩）
+    static float[] SynthFlameBlade() {
+        float[] b = LgAudio.Buf(0.42);
+        LgAudio.Add(b, LgAudio.SynthSlash(0.18, 0.82), 0.02, 1.0);
+        double lp = 0; double ph = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double n = LgAudio.Noise();
+            lp = lp + (n - lp) * (0.09 + 0.18 * Math.Exp(-t * 6));
+            double f = 170 * Math.Exp(-t * 7) + 58;
+            ph = ph + 2 * Math.PI * f / Rate;
+            double fire = lp * Math.Sin(Math.PI * Math.Min(1.0, t / 0.42)) * Math.Exp(-t * 3.5) * 1.4;
+            double thud = Math.Sin(ph) * Math.Exp(-t * 10) * 0.65;
+            b[i] = b[i] + (float)(fire + thud);
+        }
+        LgAudio.SoftClip(b, 1.4, 0.80);
+        return b;
+    }
+
+    // 8. 蛮牛冲撞（蓄势冲锋 + 震地重踏）
+    static float[] SynthCharge() {
+        float[] b = LgAudio.Buf(0.40);
+        double lp = 0; double ph = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double n = LgAudio.Noise();
+            lp = lp + (n - lp) * 0.12;
+            double rush = lp * (t < 0.14 ? (t / 0.14) : Math.Exp(-(t - 0.14) * 12)) * 1.2;
+            double imp = 0;
+            if (t >= 0.10) {
+                double ti = t - 0.10;
+                double f = 140 * Math.Exp(-ti * 10) + 38;
+                ph = ph + 2 * Math.PI * f / Rate;
+                imp = Math.Sin(ph) * Math.Exp(-ti * 9) * 1.1;
+            }
+            b[i] = (float)(rush + imp);
+        }
+        LgAudio.SoftClip(b, 1.5, 0.82);
+        return b;
+    }
+
+    // 9. 开天斩（金焰剑气破空 + 裂地轰鸣）
+    static float[] SynthSkyCleave() {
+        float[] b = LgAudio.Buf(0.55);
+        LgAudio.Add(b, LgAudio.SynthSlash(0.22, 0.72), 0.04, 1.1);
+        double lp = 0; double ph = 0; double ph2 = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double f = 260 * Math.Exp(-t * 6) + 52;
+            ph = ph + 2 * Math.PI * f / Rate;
+            double beamF = 780 * Math.Exp(-t * 4.5) + 240;
+            ph2 = ph2 + 2 * Math.PI * beamF / Rate;
+            double n = LgAudio.Noise();
+            lp = lp + (n - lp) * (0.14 + 0.22 * Math.Exp(-t * 8));
+            double s = Math.Sin(ph) * Math.Exp(-t * 5.5) * 0.85
+                     + (Math.Sin(ph2) + Math.Sin(ph2 * 1.5) * 0.4) * Math.Exp(-t * 8.5) * 0.45
+                     + lp * Math.Exp(-t * 4.5) * 1.2;
+            b[i] = b[i] + (float)s;
+        }
+        LgAudio.SoftClip(b, 1.45, 0.84);
+        return b;
+    }
+
+    // 10. 嗜血狂攻（迅猛三连斩）
+    static float[] SynthBloodFrenzy() {
+        float[] b = LgAudio.Buf(0.42);
+        LgAudio.Add(b, LgAudio.SynthSlash(0.13, 0.90), 0.00, 0.85);
+        LgAudio.Add(b, LgAudio.SynthSlash(0.13, 1.12), 0.10, 0.90);
+        LgAudio.Add(b, LgAudio.SynthCrit(0.20), 0.20, 0.95);
+        LgAudio.SoftClip(b, 1.35, 0.80);
+        return b;
+    }
+
+    // 11. 战神降临（战号五度和鸣 + 苍穹重斩）
+    static float[] SynthWarGod() {
+        float[] b = LgAudio.Buf(0.65);
+        LgAudio.Add(b, LgAudio.SynthSkyCleave(), 0.08, 0.9);
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double env = (t < 0.05 ? t / 0.05 : 1.0) * Math.Exp(-t * 3.8);
+            double h1 = Math.Sin(2 * Math.PI * 196.0 * t) + 0.45 * Math.Sin(2 * Math.PI * 392.0 * t);
+            double h2 = Math.Sin(2 * Math.PI * 293.66 * t) + 0.35 * Math.Sin(2 * Math.PI * 587.33 * t);
+            b[i] = b[i] + (float)((h1 * 0.42 + h2 * 0.32) * env);
+        }
+        LgAudio.SoftClip(b, 1.4, 0.84);
+        return b;
+    }
+
+    // 12. 炎爆术（火球呼啸 + 爆燃火团）
+    static float[] SynthFireball() {
+        float[] b = LgAudio.Buf(0.36);
+        double lp = 0; double lp2 = 0; double ph = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double n = LgAudio.Noise();
+            double cut = t < 0.09 ? 0.24 : 0.11;
+            lp = lp + (n - lp) * cut;
+            lp2 = lp2 + (lp - lp2) * 0.35;
+            double whoosh = lp * (t < 0.09 ? Math.Sin(Math.PI * t / 0.09) : 0) * 1.1;
+            double burst = 0;
+            if (t >= 0.07) {
+                double tb = t - 0.07;
+                double f = 155 * Math.Exp(-tb * 9) + 52;
+                ph = ph + 2 * Math.PI * f / Rate;
+                burst = (lp2 * 2.2 * Math.Exp(-tb * 7.5) + Math.Sin(ph) * Math.Exp(-tb * 11) * 0.7);
+            }
+            b[i] = (float)(whoosh + burst);
+        }
+        LgAudio.SoftClip(b, 1.45, 0.78);
+        return b;
+    }
+
+    // 13. 雷光链（高频电弧劈啪 + 电流跃迁）
+    static float[] SynthLightning(double sec, double pitch) {
+        float[] b = LgAudio.Buf(sec);
+        double lp = 0; double ph = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double n = LgAudio.Noise();
+            lp = lp + (n - lp) * 0.52;
+            double crackle = (n - lp * 0.65) * (0.65 + 0.35 * Math.Sin(2 * Math.PI * 55 * t));
+            double f = (960 * pitch) * Math.Exp(-t * 6.5) + 210 * pitch;
+            double fm = Math.Sin(2 * Math.PI * 130 * t) * 180;
+            ph = ph + 2 * Math.PI * (f + fm) / Rate;
+            double zap = Math.Sin(ph) * 0.42;
+            double env = (t < 0.006 ? t / 0.006 : 1.0) * Math.Exp(-t * 7.5);
+            b[i] = (float)((crackle * 0.95 + zap) * env);
+        }
+        LgAudio.SoftClip(b, 1.6, 0.76);
+        return b;
+    }
+
+    // 14. 流星火雨（三连陨星坠落爆燃）
+    static float[] SynthMeteor() {
+        float[] b = LgAudio.Buf(0.62);
+        LgAudio.Add(b, LgAudio.SynthFireball(), 0.00, 0.80);
+        LgAudio.Add(b, LgAudio.SynthFireball(), 0.13, 0.90);
+        LgAudio.Add(b, LgAudio.SynthFireball(), 0.26, 0.85);
+        LgAudio.SoftClip(b, 1.35, 0.82);
+        return b;
+    }
+
+    // 15. 寒冰咆哮（霜风呼啸 + 冰晶碎裂清鸣）
+    static float[] SynthIceRoar() {
+        float[] b = LgAudio.Buf(0.48);
+        double lp = 0; double hp = 0; double prev = 0;
+        double[] freqs = new double[] { 1567.98, 2093.0, 2637.02, 3135.96 };
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double p = t / 0.48;
+            double n = LgAudio.Noise();
+            lp = lp + (n - lp) * (0.20 + 0.25 * Math.Sin(Math.PI * p));
+            hp = 0.90 * (hp + lp - prev);
+            prev = lp;
+            double wind = hp * Math.Sin(Math.PI * p) * 0.95;
+            double chime = 0;
+            for (int k = 0; k < freqs.Length; k = k + 1) {
+                double tk = t - k * 0.045;
+                if (tk > 0) {
+                    chime = chime + Math.Sin(2 * Math.PI * freqs[k] * tk) * Math.Exp(-tk * 14) * 0.22;
+                }
+            }
+            b[i] = (float)(wind + chime);
+        }
+        LgAudio.SoftClip(b, 1.3, 0.78);
+        return b;
+    }
+
+    // 16. 紫霄神雷（炸裂天雷 + 深沉雷鸣余震）
+    static float[] SynthThunder() {
+        float[] b = LgAudio.Buf(0.64);
+        LgAudio.Add(b, LgAudio.SynthLightning(0.32, 0.85), 0.0, 1.0);
+        double lp = 0; double lp2 = 0; double ph = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double n = LgAudio.Noise();
+            lp = lp + (n - lp) * (0.05 + 0.14 * Math.Exp(-t * 8));
+            lp2 = lp2 + (lp - lp2) * 0.28;
+            double f = 88 * Math.Exp(-t * 4.5) + 34;
+            ph = ph + 2 * Math.PI * f / Rate;
+            double roll = lp2 * 2.8 * Math.Exp(-t * 3.6) + Math.Sin(ph) * Math.Exp(-t * 5.2) * 0.75;
+            b[i] = b[i] + (float)roll;
+        }
+        LgAudio.SoftClip(b, 1.5, 0.84);
+        return b;
+    }
+
+    // 17. 焚天灭世（终极陨火天灾）
+    static float[] SynthApocalypse() {
+        float[] b = LgAudio.Buf(0.75);
+        LgAudio.Add(b, LgAudio.SynthMeteor(), 0.0, 0.9);
+        LgAudio.Add(b, LgAudio.SynthThunder(), 0.12, 0.75);
+        LgAudio.SoftClip(b, 1.4, 0.85);
+        return b;
+    }
+
+    // 18. 回春术（温暖上升五声玉磬疗愈音）
+    static float[] SynthHeal() {
+        float[] b = LgAudio.Buf(0.52);
+        double[] ns = new double[] { 523.25, 659.25, 783.99, 1046.50 };
+        for (int k = 0; k < ns.Length; k = k + 1) {
+            double off = k * 0.065;
+            for (int i = 0; i < b.Length; i = i + 1) {
+                double t = (double)i / Rate - off;
+                if (t < 0) { continue; }
+                double env = (t < 0.01 ? t / 0.01 : 1.0) * Math.Exp(-t * 9.0);
+                double s = (Math.Sin(2 * Math.PI * ns[k] * t) * 0.55 + Math.Sin(2 * Math.PI * ns[k] * 2.0 * t) * 0.15) * env;
+                b[i] = b[i] + (float)(s * 0.42);
+            }
+        }
+        LgAudio.SoftClip(b, 1.1, 0.74);
+        return b;
+    }
+
+    // 19. 幽冥毒阵（诡谲毒雾嘶鸣 + 幽暗低频脉动）
+    static float[] SynthPoison() {
+        float[] b = LgAudio.Buf(0.46);
+        double lp = 0; double ph = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double p = t / 0.46;
+            double n = LgAudio.Noise();
+            lp = lp + (n - lp) * (0.28 + 0.16 * Math.Sin(2 * Math.PI * 14 * t));
+            double hiss = (n - lp) * Math.Sin(Math.PI * p) * 0.58;
+            double f = 220 + 60 * Math.Sin(2 * Math.PI * 11 * t) - 70 * p;
+            ph = ph + 2 * Math.PI * f / Rate;
+            double drone = Math.Sin(ph) * Math.Sin(Math.PI * p) * 0.36;
+            b[i] = (float)(hiss + drone);
+        }
+        LgAudio.SoftClip(b, 1.3, 0.76);
+        return b;
+    }
+
+    // 20. 太极真言（古铜道钟共振 + 灵气波荡）
+    static float[] SynthTaiji() {
+        float[] b = LgAudio.Buf(0.56);
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double env = (t < 0.008 ? t / 0.008 : 1.0) * Math.Exp(-t * 5.2);
+            double gong = Math.Sin(2 * Math.PI * 329.63 * t) * 0.55
+                        + Math.Sin(2 * Math.PI * 493.88 * t) * 0.32
+                        + Math.Sin(2 * Math.PI * 830.61 * t) * 0.22 * Math.Exp(-t * 5)
+                        + Math.Sin(2 * Math.PI * 1318.5 * t) * 0.14 * Math.Exp(-t * 9);
+            b[i] = (float)(gong * env * (0.85 + 0.15 * Math.Sin(2 * Math.PI * 8 * t)));
+        }
+        LgAudio.SoftClip(b, 1.35, 0.80);
+        return b;
+    }
+
+    // 21. 召唤圣兽（威严兽吼 + 烈焰涌动）
+    static float[] SynthBeast() {
+        float[] b = LgAudio.Buf(0.54);
+        double lp = 0; double ph = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double p = t / 0.54;
+            double f = 148 - 56 * p + 22 * Math.Sin(2 * Math.PI * 18 * t);
+            ph = ph + 2 * Math.PI * f / Rate;
+            double growl = (Math.Sin(ph) + 0.5 * Math.Sin(ph * 2.0) + 0.25 * Math.Sin(ph * 3.0));
+            double n = LgAudio.Noise();
+            lp = lp + (n - lp) * 0.16;
+            double env = Math.Sin(Math.PI * Math.Pow(p, 0.7)) * Math.Exp(-t * 2.2);
+            b[i] = (float)((growl * 0.48 + lp * 0.95) * env);
+        }
+        LgAudio.SoftClip(b, 1.6, 0.82);
+        return b;
+    }
+
+    // 22. 阴阳逆转（双声道式阴阳反转扫频 + 钟鸣爆发）
+    static float[] SynthYinYang() {
+        float[] b = LgAudio.Buf(0.62);
+        LgAudio.Add(b, LgAudio.SynthTaiji(), 0.06, 0.85);
+        double phA = 0; double phB = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double p = t / 0.62;
+            double fA = 260 + 620 * p;
+            double fB = 880 - 560 * p;
+            phA = phA + 2 * Math.PI * fA / Rate;
+            phB = phB + 2 * Math.PI * fB / Rate;
+            double env = Math.Sin(Math.PI * p) * Math.Exp(-t * 2.6);
+            b[i] = b[i] + (float)((Math.Sin(phA) + Math.Sin(phB)) * 0.24 * env);
+        }
+        LgAudio.SoftClip(b, 1.35, 0.82);
+        return b;
+    }
+
+    // 23. 饮用药水（两声气泡吞咽 + 清爽微铃）
+    static float[] SynthPotion() {
+        float[] b = LgAudio.Buf(0.28);
+        double ph = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double g1 = t < 0.10 ? Math.Sin(Math.PI * t / 0.10) : 0;
+            double g2 = (t >= 0.09 && t < 0.20) ? Math.Sin(Math.PI * (t - 0.09) / 0.11) : 0;
+            double f = t < 0.10 ? (280 + 360 * (t / 0.10)) : (340 + 440 * Math.Min(1.0, Math.Max(0.0, (t - 0.09) / 0.11)));
+            ph = ph + 2 * Math.PI * f / Rate;
+            double gulp = Math.Sin(ph) * (g1 * 0.55 + g2 * 0.55);
+            double chime = t >= 0.14 ? Math.Sin(2 * Math.PI * 1318.5 * (t - 0.14)) * Math.Exp(-(t - 0.14) * 20) * 0.28 : 0;
+            b[i] = (float)(gulp + chime);
+        }
+        LgAudio.SoftClip(b, 1.2, 0.74);
+        return b;
+    }
+
+    // 24. 增益爆发（灵气升腾和弦）
+    static float[] SynthBuff() {
+        float[] b = LgAudio.Buf(0.45);
+        double ph = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double p = t / 0.45;
+            double f = 330 + 440 * p;
+            ph = ph + 2 * Math.PI * f / Rate;
+            double env = Math.Sin(Math.PI * Math.Pow(p, 0.65));
+            double s = (Math.Sin(ph) * 0.45 + Math.Sin(ph * 1.5) * 0.30 + Math.Sin(ph * 2.0) * 0.16) * env;
+            b[i] = (float)s;
+        }
+        LgAudio.SoftClip(b, 1.2, 0.76);
+        return b;
+    }
+
+    // 25. 破招格挡（铿锵金铁格挡声）
+    static float[] SynthParry() {
+        float[] b = LgAudio.Buf(0.36);
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double env = Math.Exp(-t * 11.0);
+            double clang = Math.Sin(2 * Math.PI * 1180 * t) * 0.48
+                         + Math.Sin(2 * Math.PI * 1845 * t) * 0.36
+                         + Math.Sin(2 * Math.PI * 2760 * t) * 0.24 * Math.Exp(-t * 8)
+                         + Math.Sin(2 * Math.PI * 4120 * t) * 0.14 * Math.Exp(-t * 16);
+            double hit = LgAudio.Noise() * Math.Exp(-t * 45) * 0.55;
+            b[i] = (float)((clang * env + hit) * 0.82);
+        }
+        LgAudio.SoftClip(b, 1.4, 0.80);
+        return b;
+    }
+
+    // 26. 极品爆装清脆叮鸣（经典传奇叮铃双音）
+    static float[] SynthDropEpic() {
+        float[] b = LgAudio.Buf(0.52);
+        double[] ns = new double[] { 1567.98, 2093.0, 2637.02 };
+        for (int k = 0; k < ns.Length; k = k + 1) {
+            double off = k * 0.06;
+            for (int i = 0; i < b.Length; i = i + 1) {
+                double t = (double)i / Rate - off;
+                if (t < 0) { continue; }
+                double s = (Math.Sin(2 * Math.PI * ns[k] * t) * 0.55 + Math.Sin(2 * Math.PI * ns[k] * 2.0 * t) * 0.18) * Math.Exp(-t * 10);
+                b[i] = b[i] + (float)(s * 0.48);
+            }
+        }
+        LgAudio.SoftClip(b, 1.2, 0.78);
+        return b;
+    }
+
+    static byte[] Wav(float[] pcm) {
+        int n = pcm.Length;
+        byte[] d = new byte[44 + n * 2];
+        LgAudio.Str(d, 0, "RIFF");
+        LgAudio.I32(d, 4, 36 + n * 2);
+        LgAudio.Str(d, 8, "WAVE");
+        LgAudio.Str(d, 12, "fmt ");
+        LgAudio.I32(d, 16, 16);
+        LgAudio.I16(d, 20, 1);
+        LgAudio.I16(d, 22, 1);
+        LgAudio.I32(d, 24, Rate);
+        LgAudio.I32(d, 28, Rate * 2);
+        LgAudio.I16(d, 32, 2);
+        LgAudio.I16(d, 34, 16);
+        LgAudio.Str(d, 36, "data");
+        LgAudio.I32(d, 40, n * 2);
+        for (int i = 0; i < n; i = i + 1) {
+            double v = pcm[i];
+            if (v > 1) { v = 1; }
+            if (v < -1) { v = -1; }
+            int s = (int)(v * 32000);
+            d[44 + i * 2] = (byte)(s & 255);
+            d[45 + i * 2] = (byte)((s >> 8) & 255);
+        }
+        return d;
+    }
+    static void Str(byte[] d, int at, string s) { for (int i = 0; i < 4; i = i + 1) { d[at + i] = (byte)s[i]; } }
+    static void I32(byte[] d, int at, int v) {
+        d[at] = (byte)(v & 255); d[at + 1] = (byte)((v >> 8) & 255);
+        d[at + 2] = (byte)((v >> 16) & 255); d[at + 3] = (byte)((v >> 24) & 255);
+    }
+    static void I16(byte[] d, int at, int v) { d[at] = (byte)(v & 255); d[at + 1] = (byte)((v >> 8) & 255); }
+}

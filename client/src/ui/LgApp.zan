@@ -36,6 +36,7 @@ public partial class LgApp : IGuiHostLoop {
     double auraT; double auraDur = 1.65; int auraCol;
     int forgeFxKind; double forgeFxT; int forgeFxCol;
     double lastParryVfx;
+    double lastDuelSkillVfx;
     // 背包/仓库双维过滤（rar: -1全部 0~5稀有度；cat: 0全部 1武器 2防具 3饰品 4仅可提升/已锁定）
     int bagRarF = -1; int bagCatF; int whRarF = -1; int whCatF;
     // 页面内状态
@@ -77,7 +78,7 @@ public partial class LgApp : IGuiHostLoop {
             if (this.simReq) { h.RequestStop(); }
             ready = true;
         } finally {
-            if (!ready) { Snap.Close(); Sfx.Shutdown(); }
+            if (!ready) { Snap.Close(); LgAudio.Shutdown(); Sfx.Shutdown(); }
         }
     }
 
@@ -152,6 +153,7 @@ public partial class LgApp : IGuiHostLoop {
         bool ready = false;
         try {
         Boot.Init(AppId);
+        LgAudio.Init(AppId);
         LangData.Register();
         Tr.Init(AppId);
         this.lastLang = Tr.Code();
@@ -187,7 +189,7 @@ public partial class LgApp : IGuiHostLoop {
         }
         ready = true;
         } finally {
-            if (!ready) { Snap.Close(); Sfx.Shutdown(); }
+            if (!ready) { Snap.Close(); LgAudio.Shutdown(); Sfx.Shutdown(); }
         }
     }
     void RefreshSlots() {
@@ -294,18 +296,18 @@ public partial class LgApp : IGuiHostLoop {
             if (this.g.InDuel()) {
                 if (code == 32) {
                     this.VerifyMemGuard();
-                    if (this.g.DuelUlt()) { this.fx.Burst(CX + 558, CY + 240, 34, LgData.ClsColor[this.g.cls], 280, 3); Sfx.Win(); }
+                    if (this.g.DuelUlt()) { this.fx.Burst(CX + 558, CY + 240, 34, LgData.ClsColor[this.g.cls], 280, 3); LgAudio.ClassUlt(this.g.cls); }
                     this.g.SyncMemGuard(); return;
                 }
                 if (code == 69) {
                     this.VerifyMemGuard();
-                    if (this.g.DuelGuard()) { this.fx.Burst(CX + 178, CY + 250, 26, 0xFF7AD8FF, 230, 3); Sfx.Stamp(); }
+                    if (this.g.DuelGuard()) { this.fx.Burst(CX + 178, CY + 250, 26, 0xFF7AD8FF, 230, 3); LgAudio.Parry(); }
                     this.g.SyncMemGuard(); return;
                 }
                 if (code == 81) {
                     this.VerifyMemGuard();
                     double hp0 = this.g.duel.a.hp;
-                    if (this.g.DuelPot()) { this.fx.Burst(CX + 178, CY + 250, 24, 0xFF68E898, 220, 3); this.fx.Text(CX + 178, CY + 204, "+" + LgData.N(this.g.duel.a.hp - hp0), 0xFF7FE08A, 20); Sfx.Coin(); }
+                    if (this.g.DuelPot()) { this.fx.Burst(CX + 178, CY + 250, 24, 0xFF68E898, 220, 3); this.fx.Text(CX + 178, CY + 204, "+" + LgData.N(this.g.duel.a.hp - hp0), 0xFF7FE08A, 20); LgAudio.Potion(); }
                     this.g.SyncMemGuard(); return;
                 }
                 if (code == 13) { this.VerifyMemGuard(); this.g.RunDuel(); this.g.SyncMemGuard(); return; }
@@ -416,13 +418,20 @@ public partial class LgApp : IGuiHostLoop {
                 this.fx.Burst(CX + CW / 2, CY + 220, 34, 0xFFFFE47A, 290, 3.2);
                 this.fx.Flash(0xFFFFD86A, 0.28);
                 if (this.g.shakeOn) { this.fx.Shake(4.8); }
-                if (!this.g.quietCombat) { Sfx.Stamp(); Sfx.Mult(); }
+                if (!this.g.quietCombat) { LgAudio.Parry(); }
             }
             this.lastParryVfx = dl.parryVfx;
+            if (dl.skillVfx > this.lastDuelSkillVfx + 0.05) {
+                if (!this.g.quietCombat) { LgAudio.Skill(dl.skillVfxSid); }
+            }
+            this.lastDuelSkillVfx = dl.skillVfx;
             if (dl.lastHitA > 0) {
                 double jx = (this.fx.rng.Unit() - 0.5) * 34;
                 this.fx.Text(CX + 566 + jx, CY + 208, "-" + LgData.N(dl.lastHitA), dl.critA ? 0xFFFFD04A : 0xFFFFF4E0, dl.critA ? 24 : 17);
                 if (dl.critA) { this.fx.Burst(CX + 560, CY + 236, 12, 0xFFFFD04A, 200, 2.4); if (this.g.shakeOn) { this.fx.Shake(2.5); } }
+                if (!this.g.quietCombat) {
+                    if (dl.critA) { LgAudio.CritHit(); } else { LgAudio.BasicAtk(this.g.cls); }
+                }
                 dl.lastHitA = 0; dl.critA = false;
             }
             if (dl.lastHitB > 0) {
@@ -432,6 +441,7 @@ public partial class LgApp : IGuiHostLoop {
             }
         } else {
             this.lastParryVfx = 0;
+            this.lastDuelSkillVfx = 0;
         }
         this.goldShown = Ease.Approach(this.goldShown, this.g.gold, 8, dt);
         if (Math.Abs(this.goldShown - this.g.gold) < 1) { this.goldShown = this.g.gold; }
@@ -460,21 +470,25 @@ public partial class LgApp : IGuiHostLoop {
                     this.fx.Text(sx + (this.fx.rng.Unit() - 0.5) * 20, sy - 30, LgData.N(e.v), c, e.i == 1 ? 20 : 15);
                     if (e.i == 1) { this.fx.Burst(sx, sy - 10, 8, 0xFFFFD04A, 160, 2.2); if (this.g.shakeOn) { this.fx.Shake(1.3); } }
                 }
-                if (e.i == 1 && !this.g.quietCombat) { Sfx.Deal(); }
+                if (!this.g.quietCombat) {
+                    if (e.i == 1) { LgAudio.CritHit(); } else if (e.i == 0) { LgAudio.BasicAtk(this.g.cls); }
+                }
             } else if (k == LgGame.EHurt) {
                 if (onMap && this.g.dmgTextMode == 0) { this.fx.Text(sx, sy - 44, "-" + LgData.N(e.v), LgUi.Red, 14); }
             } else if (k == LgGame.EKill) {
                 if (onMap) { this.fx.Burst(sx, sy - 10, 12, 0xFFF0C060, 200, 2.4); }
-                if (!this.g.quietCombat) { Sfx.Coin(); }
+                if (!this.g.quietCombat) { LgAudio.MobDie(); }
             } else if (k == LgGame.EDrop) {
                 int rc = LgData.RarColor[e.i];
                 if (onMap && e.i >= this.g.beamMinRar) { this.fx.Burst(sx, sy, 10 + e.i * 6, rc, 220, 3); this.fx.Text(sx, sy - 60, LgData.T("rar", LgData.Rar, e.i) + "·" + e.s, rc, e.i >= 3 ? 18 : 14); }
                 if (e.i >= 4) {
                     this.fx.Flash(rc, e.i >= 5 ? 0.65 : 0.5);
                     if (this.g.shakeOn) { this.fx.Shake(e.i >= 5 ? 5.5 : 3.5); }
-                    Sfx.Total(); Sfx.Win();
+                    LgAudio.DropRare(e.i); Sfx.Win();
                     this.Big(Tr.T("big.drop", "极品掉落"), LgData.T("rar", LgData.Rar, e.i) + "·" + e.s, rc);
                     this.ToastCol(Tr.T("big.drop", "极品掉落") + " · " + LgData.T("rar", LgData.Rar, e.i) + "·" + e.s, rc, 1);
+                } else if (e.i == 3) {
+                    LgAudio.DropRare(3);
                 }
             } else if (k == LgGame.ELevel) {
                 this.auraT = 1.65; this.auraDur = 1.65; this.auraCol = 0xFFFFD86A;
@@ -498,12 +512,12 @@ public partial class LgApp : IGuiHostLoop {
                     if (this.g.dmgTextMode < 2 && e.i >= 0 && e.i < LgData.Skill.Length) { this.fx.Text(sx, sy - 50, LgData.T("skill", LgData.Skill, e.i), c, 15); }
                     if (e.v >= 1 && this.g.shakeOn) { this.fx.Shake(3); }
                 }
-                if (!this.g.quietCombat) { Sfx.Bomb(); }
+                if (!this.g.quietCombat) { LgAudio.Skill(e.i); }
             } else if (k == LgGame.EBig) {
-                if (e.i == 0 && !heavy) { this.auraT = 2.0; this.auraDur = 2.0; this.auraCol = 0xFFFF6A2A; this.Big(e.s, Tr.F("big.rebirthsub", "等级上限提升至 {0}", LgData.I(this.g.LevelCap())), 0xFFFFD04A); this.fx.Confetti(640, 720, 140, 900); Sfx.Win(); }
-                else if (e.i == 2 && !heavy) { this.auraT = 2.0; this.auraDur = 2.0; this.auraCol = 0xFF7AD8FF; this.Big(e.s, Tr.F("big.realmsub2", "等级上限提升至 {0} · 主属性 +6% 生命 +8%", LgData.I(this.g.EffectiveCap())), 0xFF7AD8FF); this.fx.Confetti(640, 720, 120, 820); Sfx.Win(); }
+                if (e.i == 100 && !heavy) { this.auraT = 2.0; this.auraDur = 2.0; this.auraCol = 0xFFFF6A2A; this.Big(e.s, Tr.F("big.rebirthsub", "等级上限提升至 {0}", LgData.I(this.g.LevelCap())), 0xFFFFD04A); this.fx.Confetti(640, 720, 140, 900); Sfx.Win(); }
+                else if (e.i == 101 && !heavy) { this.auraT = 2.0; this.auraDur = 2.0; this.auraCol = 0xFF7AD8FF; this.Big(e.s, Tr.F("big.realmsub2", "等级上限提升至 {0} · 主属性 +6% 生命 +8%", LgData.I(this.g.EffectiveCap())), 0xFF7AD8FF); this.fx.Confetti(640, 720, 120, 820); Sfx.Win(); }
                 else if (e.v > 0) { if (!heavy) { this.fx.Confetti(627, 700, 80, 600); } Sfx.Win(); }
-                else { Sfx.Lose(); }
+                else { this.fx.Flash(0xFFFF2020, 0.32); Sfx.Lose(); }
             } else if (k == LgGame.EAch) {
                 this.ToastCol(Tr.F("toast.ach", "成就达成「{0}」元宝 +{1}", LgData.T("ach", LgData.Ach, e.i), LgData.I(LgData.AchGem[e.i])), LgUi.Gold, 1);
                 this.fx.Burst(640, 100, 30, LgUi.Gold, 260, 3); Sfx.Total();
@@ -515,7 +529,7 @@ public partial class LgApp : IGuiHostLoop {
                 this.fx.Flash(0xFFFF7A2A, 0.30);
                 if (this.g.shakeOn) { this.fx.Shake(3.8); }
                 this.ToastCol("连斩狂热触发！15 秒内攻速+25% 暴击+15% 经验金币+25%", 0xFFFFB24A, 1);
-                if (!this.g.quietCombat) { Sfx.Mult(); Sfx.Bomb(); }
+                if (!this.g.quietCombat) { LgAudio.Buff(); }
             } else if (k == LgGame.EGoblin) {
                 if (onMap) {
                     this.fx.Burst(sx, sy - 10, 26, 0xFFFFD84A, 230, 2.8);
@@ -965,6 +979,7 @@ public partial class LgApp : IGuiHostLoop {
             this.Save();
         } finally {
             Snap.Close();
+            LgAudio.Shutdown();
             Sfx.Shutdown();
         }
     }

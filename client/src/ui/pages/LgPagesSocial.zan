@@ -459,14 +459,34 @@ public partial class LgApp {
             TL(x + 62, y + 18, sname, on ? LgUi.Paper : LgUi.Dim, 14.5, true, 168);
             int cap = g.SkillCap(k);
             string lvTxt = open ? "Lv." + LgData.I(g.skillLv[k]) + "/" + LgData.I(cap) : (LgData.SkillUnlockRb[k] > 0 ? Tr.F("skill.reqrb", "{0} 转解锁", LgData.I(LgData.SkillUnlockRb[k])) : Tr.F("ui.unlockat", "{0} 级解锁", LgData.I(LgData.SkillUnlock[k])));
-            TL(x + 62, y + 38, lvTxt, open ? LgUi.Gold : LgUi.Red, 11.5, true, 140);
+            TL(x + 62, y + 38, lvTxt, open ? LgUi.Gold : LgUi.Red, 11.5, true, 88);
+            bool isPas = g.SkillIsPassive(k);
+            double mpCost = g.SkillMpCost(k);
+            double cdSec = g.SkillCdSec(k);
+            string costTag = isPas ? "被动 · 无蓝耗" : ("耗蓝 " + LgData.N(mpCost) + " · " + LgData.Dec(cdSec) + "s");
+            TL(x + 154, y + 38, costTag, isPas ? LgUi.Green : 0xFF68C8FF, 11, true, 128);
             if (open) {
                 string mTxt = mode == 0 ? Tr.T("skill.m0", "自动") : (mode == 1 ? Tr.T("skill.m1", "仅首领") : Tr.T("skill.m2", "关闭"));
                 int mStyle = mode == 0 ? 2 : (mode == 1 ? 1 : 0);
                 if (LgUi.BtnC(x + w - 76, y + 10, 66, 22, mTxt, true, mStyle)) { g.CycleSkillMode(k); Sfx.Tick(); }
             }
             int lv = Math.Max(1, g.skillLv[k]);
-            WrapN(x + 12, y + 54, w - 24, this.Fmt(LgData.T("skilldesc", LgData.SkillDesc, sid), LgData.SkillVal(sid, lv) * g.SkillPowerMul(k)), on ? 0xFFD8CCB8 : LgUi.Dim, 11, 2);
+            double curVal = LgData.SkillVal(sid, lv) * g.SkillPowerMul(k);
+            double nextVal = LgData.SkillVal(sid, lv + 1) * g.SkillPowerMul(k);
+            double nextMp = g.SkillMpCostAt(k, lv + 1);
+            double dVal = nextVal - curVal;
+            double dMp = nextMp - mpCost;
+            string descFull = this.Fmt(LgData.T("skilldesc", LgData.SkillDesc, sid), curVal);
+            WrapN(x + 12, y + 54, w - 24, descFull, on ? 0xFFD8CCB8 : LgUi.Dim, 10.5, 2);
+            if (Ui.Hit(x, y, w, 124)) {
+                string subT = isPas ? "被动常驻技能 · 不消耗法力" : ("主动施放技能 · 消耗法力 " + LgData.N(mpCost) + " · 冷却 " + LgData.Dec(cdSec) + " 秒");
+                string upPrev = lv >= cap
+                    ? ("已达当前上限 Lv." + LgData.I(cap))
+                    : ("升级预览 (Lv." + LgData.I(lv) + "→" + LgData.I(lv + 1) + ")：数值 " + LgData.N(curVal) + "% → " + LgData.N(nextVal) + "%"
+                        + (isPas ? " · 无蓝耗" : (" · 耗蓝 " + LgData.N(mpCost) + " → " + LgData.N(nextMp))));
+                string footT = open ? upPrev : ("解锁条件：" + lvTxt + " · " + upPrev);
+                this.SetRichTip(sname, subT, descFull, footT, isPas ? LgUi.Green : 0xFF68C8FF, this.mx, this.my);
+            }
             // 符文分支选择（10 级突破后激活二选一）
             if (open && g.skillBreak[k] >= 1) {
                 string ra = LgData.T("skruna", LgData.SkillRuneA, sid);
@@ -474,7 +494,11 @@ public partial class LgApp {
                 if (this.Pill(x + 12, y + 80, 114, 18, ra, g.skillRune[k] == 1, 0xFF7AD8FF)) { g.SetSkillRune(k, 1); }
                 if (this.Pill(x + 130, y + 80, 114, 18, rb, g.skillRune[k] == 2, 0xFFFFB27A)) { g.SetSkillRune(k, 2); }
             } else if (open) {
-                TL(x + 12, y + 88, Tr.T("skill.runetip", "满 10 级突破后解锁双符文分支"), 0xFF7A6A58, 10.5, false, 236);
+                string nextTag = lv < cap ? ("下级：威力 +" + LgData.N(dVal) + "%" + (isPas ? "" : (dMp > 0 ? (" · 耗蓝 +" + LgData.N(dMp)) : " · 耗蓝不变"))) : Tr.T("skill.runetip", "满 10 级突破后解锁双符文分支");
+                TL(x + 12, y + 88, nextTag, lv < cap ? 0xFF7FE08A : 0xFF7A6A58, 10.5, false, w - 104);
+            } else {
+                string nextTag = "每级：威力 +" + LgData.N(dVal) + "%" + (isPas ? "" : (dMp > 0 ? (" · 耗蓝 +" + LgData.N(dMp)) : ""));
+                TL(x + 12, y + 88, nextTag, 0xFF8A7A68, 10.5, false, w - 104);
             }
             // 升级或突破按钮
             if (g.CanBreakSkill(k)) {
@@ -487,7 +511,7 @@ public partial class LgApp {
                 double c = LgData.SkillCost(lv);
                 TL(x + 12, y + 112, Tr.F("skill.cost", "金币 {0} · 残页 {1}", LgData.N(c), LgData.I(lv)), g.gold >= c && g.pages >= lv ? LgUi.Dim : LgUi.Red, 10.5, false, w - 104);
                 if (LgUi.BtnC(x + w - 84, y + 98, 74, 24, lv >= cap ? Tr.T("ui.max", "已满级") : Tr.T("ui.up", "升级"), open && g.gold >= c && g.pages >= lv && lv < cap, 1)) {
-                    if (g.SkillUp(k)) { this.fx.Burst(x + 32, y + 32, 22, LgData.ClsColor[g.cls], 220, 2.8); Sfx.Mult(); }
+                    if (g.SkillUp(k)) { this.fx.Burst(x + 32, y + 32, 22, LgData.ClsColor[g.cls], 220, 2.8); LgAudio.Skill(sid); }
                 }
             }
         }

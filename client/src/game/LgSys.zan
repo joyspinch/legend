@@ -61,7 +61,7 @@ public partial class LgGame {
     public double chatT;
     public long day;
     // ---- 首领 ----
-    public int[] mbTries; public bool[] mbFirst; public int bossTries = 5;
+    public int[] mbTries; public bool[] mbFirst; public int bossTries = 5; public int bossBuy;
     public double[] lairCd; public bool[] lairFirst;
     public double wbNext; public int wbSpawn; public int wbDone;
     public int wbInspire; public double wbLastDmg; public int wbMileClaim;
@@ -94,7 +94,7 @@ public partial class LgGame {
 
     void InitSys() {
         this.mbTries = new int[LgData.MapCount]; this.mbFirst = new bool[LgData.MapCount];
-        this.bossTries = 5;
+        this.bossTries = 5; this.bossBuy = 0;
         this.lairCd = new double[8]; this.lairFirst = new bool[8];
         this.wbRank = new List<string>(); this.wbDmg = new List<double>();
         this.corBless = new int[6]; this.corOffer = new int[3];
@@ -250,7 +250,8 @@ public partial class LgGame {
         // 结算昨日排名奖励
         if (this.seat > 0) { this.Mail(1, LgData.I(this.seat), "", 0, this.seat * 3, this.seat / 2, 0, 0); }
         this.Mail(2, LgData.I(this.arenaRank), "", 2000 * (1 + this.level / 10), Math.Max(5, 300 / Math.Max(1, this.arenaRank / 10 + 1)), 5, 0, Math.Max(10, 1000 - this.arenaRank));
-        this.bossTries = 5;
+        if (this.bossTries < 5) { this.bossTries = 5; }
+        this.bossBuy = 0;
         this.corTries = 0; this.corFails = 0; this.corResets = 0; this.corSwept = false; this.towerTries = 0; this.arenaTickets = 5;
         this.escRuns = 0; this.escRobs = 0; this.donated = false; this.siegeDone = false; this.siegeStage = 0; this.taxClaimed = false;
         this.signed = false;
@@ -465,13 +466,22 @@ public partial class LgGame {
         this.StartDuelWith(this.Snapshot(), kind, arg, foe, limit, title);
     }
     public LgFighter MapBoss(int m) { return LgFighter.Monster(LgData.T("mon", LgData.Mon, m * 4 + 3), LgData.MonLv(m, 3), 8.2, LgData.MonShape[m * 4 + 3]); }
+    public int MapBossIngot(int m) { return 3 + LgData.MapOrderIdx(m); }
+    public int BossBuyCost() { return 25 + this.bossBuy * 15; }
+    public bool BuyBossTry() {
+        if (this.bossBuy >= 5) { this.Toast("今日元宝购入首领次数已达上限（5/5），精英/哥布林/回廊守关/藏宝图也可掉落次数"); return false; }
+        int c = this.BossBuyCost();
+        if (this.ingot < c) { this.Toast("元宝不足，需要 " + LgData.I(c) + " 元宝"); return false; }
+        this.ingot = this.ingot - c; this.bossBuy = this.bossBuy + 1; this.bossTries = this.bossTries + 1;
+        this.needImmediateSave = true;
+        this.Toast("消耗 " + LgData.I(c) + " 元宝，首领挑战次数 +1（今日已购 " + LgData.I(this.bossBuy) + "/5）");
+        return true;
+    }
     public void FightMapBoss(int m) {
         if (this.InDuel()) { return; }
-        if (this.bossTries <= 0) { this.Toast(Tr.T("toast.nobosstry", "今日首领挑战次数已用完")); return; }
-        this.bossTries = this.bossTries - 1;
+        if (this.bossTries <= 0) { this.Toast(Tr.T("toast.nobosstry", "今日首领挑战次数已用完（可元宝购买或击杀精英/守关者获取）")); return; }
         LgFighter f = this.MapBoss(m); f.burst = 2.2; f.burstCd = 8;
         this.StartDuel(1, m, f, 40, Tr.F("duel.t.mapboss", "{0} · 首领", LgData.T("map", LgData.Map, m)));
-        this.DailyAdd(1, 1);
     }
     public bool SweepMapBoss(int m) {
         if (!this.mbFirst[m] || this.bossTries <= 0) { return false; }
@@ -482,19 +492,23 @@ public partial class LgGame {
     }
     void RewardMapBoss(int m) {
         int ml = LgData.MonLv(m, 3);
+        int oi = LgData.MapOrderIdx(m);
+        int mapMaxRar = oi == 0 ? 2 : (oi <= 2 ? 3 : (oi <= 4 ? 4 : 5));
         double g = 300 + ml * 60;
+        int ig = this.MapBossIngot(m);
         this.gold = this.gold + g; this.cnt[14] = this.cnt[14] + g;
+        this.ingot = this.ingot + ig;
         this.GainExp(Math.Floor(60 * Math.Pow(ml, 1.55) * (1 + 0.5 * this.rb)));
         this.stones = this.stones + 5 + m * 2; this.iron = this.iron + 2;
         this.breakPills = this.breakPills + 1; this.hpPot = this.hpPot + 2; this.mpPot = this.mpPot + 2;
         this.legendOre = this.legendOre + 1 + m / 3; this.atlasPts = this.atlasPts + 15 + m * 4; this.wuxingDust = this.wuxingDust + 2 + m / 2;
-        if (this.rng.Range(100) < 40) { this.AddRune(Math.Min(13, LgData.MapOrderIdx(m) / 2 + this.rng.Range(3)), 1); }
+        if (this.rng.Range(100) < 40) { this.AddRune(Math.Min(13, oi / 2 + this.rng.Range(3)), 1); }
         if (this.rng.Range(100) < 50) { this.oils = this.oils + 1; }
         if (this.rng.Range(100) < 22) { this.tmapScroll = this.tmapScroll + 1; }
         if (this.rng.Range(100) < 35) { this.spiritStoneS = this.spiritStoneS + 1; }
-        for (int i = 0; i < 2; i = i + 1) { LgItem it = this.RollItem(ml + 3, 1, 0.5 + this.me.luck); this.dropRar[it.rar] = this.dropRar[it.rar] + 1; this.AddItem(it); }
+        for (int i = 0; i < 2; i = i + 1) { LgItem it = this.RollItemForMap(ml + 3, 1, mapMaxRar, 0.5 + this.me.luck, oi); this.dropRar[it.rar] = this.dropRar[it.rar] + 1; this.AddItem(it); }
         this.cnt[3] = this.cnt[3] + 1;
-        this.Toast(Tr.F("toast.mbwin", "首领击败！金币 +{0}，获得 2 件精良以上装备", LgData.N(g)));
+        this.Toast("首领击败！金币 +" + LgData.N(g) + "、元宝 +" + LgData.I(ig) + "，获得 2 件优秀以上装备");
     }
     public LgFighter LairBoss(int i) { LgFighter f = LgFighter.Monster(LgData.T("lair", LgData.Lair, i), LgData.LairLv[i], 11.0, LgData.LairShape[i]); f.burst = 2.5; f.burstCd = 7; return f; }
     public void FightLair(int i) {
@@ -502,7 +516,6 @@ public partial class LgGame {
         if (this.level < LgData.LairLv[i] - 5 && this.rb == 0) { this.Toast(Tr.F("toast.needlv", "需要 {0}", LgGame.ReqText(0, LgData.LairLv[i] - 5))); return; }
         if (this.clock < this.lairCd[i]) { this.Toast(Tr.F("toast.laircd", "首领尚未复活：{0}", LgData.Dur(this.lairCd[i] - this.clock))); return; }
         this.StartDuel(2, i, this.LairBoss(i), 45, Tr.F("duel.t.lair", "首领巢穴 · {0}", LgData.T("lair", LgData.Lair, i)));
-        this.DailyAdd(1, 1);
     }
     public bool CanSweepLair(int i) {
         if (i < 0 || i >= 8 || !this.lairFirst[i]) { return false; }
@@ -525,7 +538,8 @@ public partial class LgGame {
         }
         int gt = this.rng.Range(LgData.GemTypes); this.gemInv[gt * 12 + 1 + a / 3] = this.gemInv[gt * 12 + 1 + a / 3] + 1;
         if (this.rngDrop.Range(100) < 22) { LgBook bk = this.RollBook(2, 0.25, this.rngDrop); this.AddBook(bk); }
-        this.gold = this.gold + 2000 + ml * 200; this.oils = this.oils + 1;
+        int ig = 5 + a * 2;
+        this.gold = this.gold + 2000 + ml * 200; this.ingot = this.ingot + ig; this.oils = this.oils + 1;
         this.breakPills = this.breakPills + 1 + a / 3; this.sunPot = this.sunPot + 1;
         this.legendOre = this.legendOre + 2 + a / 2; this.atlasPts = this.atlasPts + 25 + a * 8; this.wuxingDust = this.wuxingDust + 4 + a;
         this.AddRune(Math.Min(13, a + this.rng.Range(3)), 1);
@@ -534,7 +548,7 @@ public partial class LgGame {
         if (this.rngDrop.Range(100) < 30) { this.tmapScroll = this.tmapScroll + 1; }
         if (a >= 5) { this.spiritStoneL = this.spiritStoneL + 1; } else if (a >= 2) { this.spiritStoneM = this.spiritStoneM + 1; } else { this.spiritStoneS = this.spiritStoneS + 2; }
         this.cnt[4] = this.cnt[4] + 1; this.cnt[3] = this.cnt[3] + 1;
-        if (!silent) { this.Toast(Tr.F("toast.lairwin", "击杀{0}！获得 2 件精良以上装备与宝石", LgData.T("lair", LgData.Lair, a))); }
+        if (!silent) { this.Toast("击杀" + LgData.T("lair", LgData.Lair, a) + "！元宝 +" + LgData.I(ig) + "，获得 2 件精良以上装备与宝石"); }
     }
     public bool SweepLair(int i) {
         if (!this.CanSweepLair(i)) { return false; }
@@ -701,7 +715,6 @@ public partial class LgGame {
         if (this.InDuel()) { return; }
         if (this.towerTries >= 5) { this.Toast(Tr.T("toast.notries", "今日挑战次数已用完")); return; }
         if (f <= this.seat || f > this.seat + 3 || f > 60) { return; }
-        this.towerTries = this.towerTries + 1;
         this.StartDuel(5, f, this.TowerFoe(f), 30, Tr.F("duel.t.tower", "英灵塔 · 第 {0} 层", LgData.I(f)));
     }
     public bool CanTowerJump() {
@@ -746,10 +759,8 @@ public partial class LgGame {
     public void FightArena(int r) {
         if (this.InDuel()) { return; }
         if (this.arenaTickets <= 0) { this.Toast(Tr.T("toast.noticket", "今日挑战券已用完")); return; }
-        this.arenaTickets = this.arenaTickets - 1;
         LgFighter f = this.NpcFighter(this.ArenaNpc(r), 1.0); f.ScaleTo(this.ArenaPow(r));
         this.StartDuel(6, r, f, 30, Tr.F("duel.t.arena", "竞技场 · 第 {0} 名", LgData.I(r)));
-        this.DailyAdd(2, 1);
     }
     public bool ClaimArenaMile(int idx) {
         if (idx < 0 || idx >= 5) { return false; }
@@ -825,7 +836,6 @@ public partial class LgGame {
     public void Rob(int i) {
         if (this.InDuel() || this.cartDone[i]) { return; }
         if (this.escRobs >= 3) { this.Toast(Tr.T("toast.norob", "今日劫镖次数已用完")); return; }
-        this.escRobs = this.escRobs + 1;
         LgFighter f = this.NpcFighter(this.cartNpc[i], this.cartPow[i]);
         f.name = Tr.F("esc.guard", "{0}的护卫", LgData.AI(this.npcs[this.cartNpc[i]].Name()));
         this.StartDuel(7, i, f, 30, Tr.F("duel.t.rob", "劫镖 · {0}", LgData.T("cart", this.EscName, this.cartQ[i])));
@@ -902,11 +912,22 @@ public partial class LgGame {
         bool win = d.result == 1;
         int k = this.duelKind; int a = this.duelArg;
         if (k == 1) {
-            if (win) { if (!this.mbFirst[a]) { this.mbFirst[a] = true; this.ingot = this.ingot + 50; this.Toast(Tr.T("toast.firstkill", "首次击杀！元宝 +50，之后可扫荡")); } this.RewardMapBoss(a); }
+            if (win) {
+                this.bossTries = Math.Max(0, this.bossTries - 1);
+                this.DailyAdd(1, 1);
+                if (!this.mbFirst[a]) { this.mbFirst[a] = true; this.ingot = this.ingot + 50; this.Toast(Tr.T("toast.firstkill", "首次击杀！元宝 +50，之后可扫荡")); }
+                this.RewardMapBoss(a);
+            } else {
+                this.Toast("挑战失败，不扣除今日首领次数");
+            }
         } else if (k == 2) {
-            this.lairCd[a] = this.clock + 3600;
-            if (win) { this.RewardLair(a, false); }
-            else { this.lairCd[a] = this.clock + 300; }
+            if (win) {
+                this.lairCd[a] = this.clock + 3600;
+                this.DailyAdd(1, 1);
+                this.RewardLair(a, false);
+            } else {
+                this.Toast("挑战失败，首领未进入复活冷却");
+            }
         } else if (k == 3) {
             // 伤害排行（AI 参与者伤害围绕你的输出生成）
             this.wbRank.Clear(); this.wbDmg.Clear();
@@ -938,15 +959,23 @@ public partial class LgGame {
                 double g = 100 + a * 30; this.gold = this.gold + g; this.stones = this.stones + 1 + a / 10;
                 this.atlasPts = this.atlasPts + 8 + a / 5;
                 if (a == 1 || a % 3 == 0) { this.RollCorridorOffer(); }
-                if (a % 10 == 0) { this.ingot = this.ingot + 20 + a / 2; this.breakPills = this.breakPills + 1; this.legendOre = this.legendOre + 3; this.AddRune(Math.Min(13, a / 15 + this.rng.Range(3)), 1); LgItem it = this.RollItem(this.level, 2, 1); this.AddItem(it); if (this.rngDrop.Range(100) < 25) { this.AddBook(this.RollBook(2, 0.22, this.rngDrop)); } this.Toast(Tr.F("toast.guardwin", "击败守关者！元宝 +{0}", LgData.I(20 + a / 2))); }
+                if (a % 10 == 0) { this.ingot = this.ingot + 20 + a / 2; this.bossTries = this.bossTries + 1; this.breakPills = this.breakPills + 1; this.legendOre = this.legendOre + 3; this.AddRune(Math.Min(13, a / 15 + this.rng.Range(3)), 1); LgItem it = this.RollItem(this.level, 2, 1); this.AddItem(it); if (this.rngDrop.Range(100) < 25) { this.AddBook(this.RollBook(2, 0.22, this.rngDrop)); } this.Toast("击败守关者！元宝 +" + LgData.I(20 + a / 2) + "、首领挑战次数 +1"); }
                 if (a % 50 == 0) { this.Broadcast(Tr.F("bc.cor", "【播报】{0} 登上无尽回廊第 {1} 层！", this.name, LgData.I(a)), 0xFFC07AFF); }
             } else {
                 this.corFails = this.corFails + 1;
             }
         } else if (k == 5) {
-            if (win) { this.seat = a; if (a > this.cnt[15]) { this.cnt[15] = a; } this.Toast(Tr.F("toast.seat", "你夺取了英灵塔第 {0} 层席位，每日俸禄随邮件发放", LgData.I(a))); }
+            if (win) {
+                this.towerTries = this.towerTries + 1;
+                this.seat = a; if (a > this.cnt[15]) { this.cnt[15] = a; }
+                this.Toast(Tr.F("toast.seat", "你夺取了英灵塔第 {0} 层席位，每日俸禄随邮件发放", LgData.I(a)));
+            } else {
+                this.Toast("挑战失败，不扣除今日英灵塔次数");
+            }
         } else if (k == 6) {
             if (win) {
+                this.arenaTickets = Math.Max(0, this.arenaTickets - 1);
+                this.DailyAdd(2, 1);
                 this.arenaWins = this.arenaWins + 1; this.cnt[6] = this.arenaWins;
                 this.arenaStreak = this.arenaStreak + 1;
                 if (a < this.arenaRank) { this.arenaRank = a; }
@@ -954,10 +983,19 @@ public partial class LgGame {
                 this.honor = this.honor + 30 + bonusH;
                 if (this.arenaStreak >= 3) { this.Toast("竞技 " + LgData.I(this.arenaStreak) + " 连胜！额外获得荣誉 +" + LgData.I(bonusH)); }
                 if (a <= 10) { this.Broadcast(Tr.F("bc.arena", "【竞技】{0} 闯入竞技场第 {1} 名！", this.name, LgData.I(a)), 0xFFFFA43A); }
-            } else { this.arenaStreak = 0; this.honor = this.honor + 8; }
+            } else {
+                this.arenaStreak = 0;
+                this.Toast("挑战失败，不扣除竞技挑战券");
+            }
         } else if (k == 7) {
-            this.cartDone[a] = true;
-            if (win) { double g = Math.Floor(this.EscBase() * this.EscMul[this.cartQ[a]] * 0.3); this.gold = this.gold + g; this.honor = this.honor + 15; this.cnt[8] = this.cnt[8] + 1; this.Toast(Tr.F("toast.robwin", "劫镖成功！金币 +{0}", LgData.N(g))); }
+            if (win) {
+                this.escRobs = this.escRobs + 1;
+                this.cartDone[a] = true;
+                double g = Math.Floor(this.EscBase() * this.EscMul[this.cartQ[a]] * 0.3); this.gold = this.gold + g; this.honor = this.honor + 15; this.cnt[8] = this.cnt[8] + 1;
+                this.Toast(Tr.F("toast.robwin", "劫镖成功！金币 +{0}", LgData.N(g)));
+            } else {
+                this.Toast("劫镖失败，不扣除今日劫镖次数");
+            }
         } else if (k == 8) {
             if (win) {
                 if (a == 0) {
@@ -973,8 +1011,8 @@ public partial class LgGame {
                     if (this.guild == 6) { this.titleOwn[11] = true; }
                 }
             } else {
-                this.siegeDone = true; this.siegeStage = 0;
-                this.Toast("攻城受挫，明日重整旗鼓再战");
+                this.siegeStage = 0;
+                this.Toast("攻城受挫，不扣除今日攻城机会，强化后可再次攻城");
             }
         } else if (k == 9) {
             this.Toast(win ? Tr.T("toast.sparwin", "切磋获胜！双方点到为止") : Tr.T("toast.sparlose", "切磋惜败，再接再厉"));
@@ -984,12 +1022,13 @@ public partial class LgGame {
             if (win) { this.OccupyBank(a); }
         } else if (k == 12) {
             if (win) {
+                this.ingot = this.ingot + 15; this.bossTries = this.bossTries + 1;
                 LgItem it = this.RollItem(this.level + 4, 4, 2.0 + this.me.luck);
                 this.dropRar[it.rar] = this.dropRar[it.rar] + 1; this.AddItem(it);
                 this.spiritStoneL = this.spiritStoneL + 1;
                 if (this.rngDrop.Range(100) < 40) { this.rebirthProof = this.rebirthProof + 1; }
                 this.Broadcast(Tr.F("bc.tmapboss", "【挖宝奇遇】{0} 斩杀守宝妖王，夺得「{1}」！", this.name, LgData.T("rar", LgData.Rar, it.rar) + "·" + it.Name()), LgData.RarColor[it.rar]);
-                this.Toast(Tr.T("toast.tmapboss", "击败守宝妖王！获得传说以上装备与大灵石"));
+                this.Toast("击败守宝妖王！元宝 +15、首领次数 +1，获得传说以上装备与大灵石");
             }
         } else if (k == 13) {
             this.escAmbushNpc = -1;
@@ -1214,9 +1253,9 @@ public partial class LgGame {
             string res = Tr.F("tmap.res.arc", "发掘残卷秘匣：获得「{0}」、符文与 2 级宝石", bk.Name());
             this.Toast(res); return res;
         } else if (r < 90) {
-            this.oils = this.oils + 2; this.breakPills = this.breakPills + 1;
+            this.oils = this.oils + 2; this.breakPills = this.breakPills + 1; this.bossTries = this.bossTries + 1;
             if (this.level >= 40) { this.rebirthProof = this.rebirthProof + 1; }
-            string res = this.level >= 40 ? Tr.T("tmap.res.proof", "觅得秘藏令牌：转生证明 ×1、祝福油 ×2、破境丹 ×1") : Tr.T("tmap.res.oil", "觅得秘藏锦盒：祝福油 ×2、破境丹 ×1");
+            string res = this.level >= 40 ? "觅得秘藏令牌：首领次数 +1、转生证明 ×1、祝福油 ×2、破境丹 ×1" : "觅得秘藏锦盒：首领次数 +1、祝福油 ×2、破境丹 ×1";
             this.Toast(res); return res;
         } else {
             LgFighter boss = LgFighter.Monster(Tr.T("tmap.bossname", "守宝妖王"), Math.Max(15, this.level + 4), 10.5, 7);
@@ -1285,8 +1324,8 @@ public partial class LgGame {
         if (i == 7) { return "竞技场荣誉兑换的大捆强化石（50 枚），适合冲击全身 +10/+15 共鸣。"; }
         if (i == 8) { return "随机开出一件当前等级段史诗及以上品质装备，必带高系数或特殊词条。"; }
         if (i == 9) { return "行会贡献专属补给箱：内含黑铁 ×10 与技能残页 ×10，性价比极高。"; }
-        if (i == 10) { return "独立 2 秒冷却：瞬回 10% 气血，并附加 6 秒持续回血 36%（合计 46%）。"; }
-        if (i == 11) { return "独立 6 秒急救冷却：瞬回 55% 气血，并附加 5 秒 18% 最大生命护盾。"; }
+        if (i == 10) { return "独立 4 秒冷却：瞬回 5% 气血，并附加 8 秒缓慢持续回血 25%（合计 30%）。"; }
+        if (i == 11) { return "独立 8 秒急救冷却：瞬回 40% 气血，并附加 4 秒 15% 最大生命护盾。"; }
         if (i == 12) { return "10 分钟内主属性 +20%、暴击率 +10%，挑战高阶首领与回廊利器。"; }
         if (i == 13) { return "冲破等级境界瓶颈的必备丹药，破境后解锁更高上限与全属性加成。"; }
         if (i == 14) { return "10 分钟内物理防御 +25%、魔法防御 +25%、全伤害减免 +8%。"; }

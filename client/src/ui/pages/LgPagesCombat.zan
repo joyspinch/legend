@@ -233,8 +233,8 @@ public partial class LgApp {
         int[] pCols = new int[] { 0xFFFF6A5A, 0xFF4CA8FF, 0xFF58E898, 0xFFFF9838, 0xFF78C8FF };
         int[] pCnts = new int[] { g.hpPot, g.mpPot, g.sunPot, g.atkElixir, g.defElixir };
         double[] pCds = new double[] { g.hpPotCd, g.mpPotCd, g.sunPotCd, 0, 0 };
-        double[] pMaxCds = new double[] { 2.0, 2.0, 6.0, 1.0, 1.0 };
-        double[] pActT = new double[] { g.hotT, 0, g.potShieldT, g.elixirT, g.defElixirT };
+        double[] pMaxCds = new double[] { 4.0, 3.5, 8.0, 1.0, 1.0 };
+        double[] pActT = new double[] { g.hotT, g.mpHotT, g.potShieldT, g.elixirT, g.defElixirT };
         for (int k = 0; k < 5; k = k + 1) {
             double sx = fx + 4 + k * 82; double sy = pyb + 4; double sw = 79; double sh = 38;
             bool active = pActT[k] > 0;
@@ -256,11 +256,11 @@ public partial class LgApp {
             // 点击药槽饮用
             if (hov && Ui.clicked) {
                 Ui.clicked = false;
-                if (k == 0) { if (g.DrinkHpPot(false)) { Sfx.Coin(); } }
-                else if (k == 1) { if (g.DrinkMpPot(false)) { Sfx.Coin(); } }
-                else if (k == 2) { if (g.DrinkSunPot(false)) { Sfx.Coin(); } }
-                else if (k == 3) { if (g.DrinkElixir()) { Sfx.Mult(); } }
-                else { if (g.DrinkDefElixir()) { Sfx.Mult(); } }
+                if (k == 0) { if (g.DrinkHpPot(false)) { LgAudio.Potion(); } }
+                else if (k == 1) { if (g.DrinkMpPot(false)) { LgAudio.Potion(); } }
+                else if (k == 2) { if (g.DrinkSunPot(false)) { LgAudio.Potion(); } }
+                else if (k == 3) { if (g.DrinkElixir()) { LgAudio.Buff(); } }
+                else { if (g.DrinkDefElixir()) { LgAudio.Buff(); } }
             }
             // 右侧快捷购入 "+" 小钮
             double bx2 = sx + sw - 16; double by2 = sy + 4;
@@ -280,10 +280,10 @@ public partial class LgApp {
             // 鼠标悬停显示完整药品说明
             if (Ui.Hit(sx, sy, sw, sh)) {
                 string tName = k == 0 ? "金创药" : (k == 1 ? "魔法药" : (k == 2 ? "太阳水" : (k == 3 ? "狂暴药剂" : "铁壁神水")));
-                string tSub = k == 0 ? "持续恢复药剂 · 独立冷却 2 秒" : (k == 1 ? "法力补给药剂 · 独立冷却 2 秒" : (k == 2 ? "急救护盾神药 · 独立冷却 6 秒" : (k == 3 ? "进攻增益药剂 · 持续 10 分钟" : "防御增益神水 · 持续 10 分钟")));
-                string tBody = k == 0 ? "立即回复 10% 最大生命，并在接下来 6 秒内持续回复 36% 最大生命（共 46%）。开启自动喝药后血量低于设定线自动使用。"
-                    : (k == 1 ? "立即回复 45% 最大法力值。施放主动技能均消耗法力，法力不足时仅普攻。开启自动喝药后法力低于 35% 自动饮用。"
-                    : (k == 2 ? "瞬间回复 55% 最大生命，并附带 5 秒 18% 最大生命护盾吸收伤害。开启自动喝药后血量危急时优先急救。"
+                string tSub = k == 0 ? "持续恢复药剂 · 独立冷却 4 秒" : (k == 1 ? "持续回蓝药剂 · 独立冷却 3.5 秒" : (k == 2 ? "急救护盾神药 · 独立冷却 8 秒" : (k == 3 ? "进攻增益药剂 · 持续 10 分钟" : "防御增益神水 · 持续 10 分钟")));
+                string tBody = k == 0 ? "立即回复 5% 最大生命，并在接下来 8 秒内缓慢回复 25% 最大生命（共 30%）。脱战 6 秒后才开始缓慢自然回血。"
+                    : (k == 1 ? "立即回复 6% 最大法力，并在接下来 6 秒内缓慢回复 24% 最大法力（共 30%）。战斗中自然回蓝极慢，法力不足时仅普攻。"
+                    : (k == 2 ? "瞬间回复 40% 最大生命，并附带 4 秒 15% 最大生命护盾吸收伤害。开启自动喝药后血量危急时优先急救。"
                     : (k == 3 ? "饮用后 10 分钟内主属性 +20%、暴击率 +10%，大幅提升挂机清怪与首领爆发效率。"
                     : "饮用后 10 分钟内物理防御 +25%、魔法防御 +25%、额外免伤 +8%，越级刷图与挑战强敌必备。")));
                 string tFoot = k == 0 ? ("持有 ×" + LgData.I(g.hpPot) + " · 点 + 购10瓶（" + LgData.N(g.HpPotPrice()) + " 金）")
@@ -325,13 +325,21 @@ public partial class LgApp {
         LgUi.KV(bx + 14, sy + 26, Tr.T("stat.hp", "生命"), LgData.N(b.maxHp), 0xFFFF8A7A);
         LgUi.KV(bx + 14, sy + 46, Tr.T("stat.atk", "攻击"), LgData.Rng2(b.mnMin, b.mnMax), 0xFFFFC07A);
         LgUi.KV(bx + 14, sy + 66, Tr.T("stat.def", "防御"), LgData.Rng2(b.defMin, b.defMax), 0xFF9ACBFF);
-        LgUi.KV(bx + 14, sy + 86, Tr.T("ui.drops", "掉落"), Tr.T("hunt.bossdrop", "2 件优秀以上装备"), LgData.RarColor[2]);
+        LgUi.KV(bx + 14, sy + 86, Tr.T("ui.drops", "掉落"), "2 件优秀+装备 · 元宝 +" + LgData.I(g.MapBossIngot(m)), LgData.RarColor[2]);
         double ratio = g.Power() / Math.Max(1, b.Power());
         string adv = ratio >= 1.2 ? Tr.T("adv.easy", "稳胜") : (ratio >= 0.85 ? Tr.T("adv.even", "势均力敌") : Tr.T("adv.hard", "凶险"));
         TL(bx + 14, sy + 110, Tr.F("hunt.mypow", "我方战力 {0}（{1}）", LgData.N(g.Power()), adv), ratio >= 1 ? LgUi.Green : LgUi.Red, 13, true, bw - 28);
         if (LgUi.BtnC(bx + 14, sy + 134, bw - 28, 34, Tr.F("hunt.fight", "挑战首领（剩余 {0} 次）", LgData.I(g.bossTries)), g.bossTries > 0, 1)) { g.FightMapBoss(m); this.duelShow = true; }
-        if (LgUi.Btn(bx + 14, sy + 176, bw - 28, 30, Tr.T("ui.sweep", "扫荡"), g.mbFirst[m] && g.bossTries > 0)) { if (g.SweepMapBoss(m)) { this.fx.Burst(bx + bw / 2, CY + 180, 30, LgUi.Gold, 260, 3); Sfx.Coin(); } }
-        WrapN(bx + 14, sy + 220, bw - 28, Tr.T("hunt.bossnote", "首领挑战次数每日 5 次，全部地图共享。首杀后可一键扫荡。"), LgUi.Dim, 12, 4);
+        double halfW = (bw - 36) / 2.0;
+        if (LgUi.Btn(bx + 14, sy + 176, halfW, 30, Tr.T("ui.sweep", "扫荡"), g.mbFirst[m] && g.bossTries > 0)) { if (g.SweepMapBoss(m)) { this.fx.Burst(bx + bw / 2, CY + 180, 30, LgUi.Gold, 260, 3); Sfx.Coin(); } }
+        string buyLab = g.bossBuy >= 5 ? "已购满 5/5" : ("+1次 " + LgData.I(g.BossBuyCost()) + "元宝");
+        if (LgUi.BtnC(bx + 22 + halfW, sy + 176, halfW, 30, buyLab, g.bossBuy < 5 && g.ingot >= g.BossBuyCost(), 2)) {
+            if (g.BuyBossTry()) { this.fx.Burst(bx + 22 + halfW * 1.5, sy + 190, 18, 0xFFFFD04A, 180, 3); Sfx.Coin(); }
+        }
+        if (Ui.Hit(bx + 22 + halfW, sy + 176, halfW, 30)) {
+            this.SetRichTip("首领挑战次数获取", "每日赠送 5 次 · 元宝限购 " + LgData.I(g.bossBuy) + "/5", "1. 元宝购买：每日限购 5 次（25/40/55/70/85 元宝阶梯价）。\n2. 玩法获取：击杀野外精英怪（15%）、黄金地精（35%）、无尽回廊每 10 层守关者（必得）及藏宝图秘藏均可额外获得 +1 次。", "所有首领挑战失败均不扣次数", 0xFFFFD04A, this.mx, this.my);
+        }
+        WrapN(bx + 14, sy + 216, bw - 28, "每日 5 次（失败不扣次数），可元宝限购 5 次，或打精英/回廊守关/挖宝获取。首杀得 50 元宝并解锁下张图。", LgUi.Dim, 11.5, 4);
     }
 
     void PageMaps() {
@@ -380,7 +388,7 @@ public partial class LgApp {
 
     void PageLair() {
         LgGame g = this.g;
-        LgUi.Header(CX + 10, CY + 8, CW - 20, Tr.T("lair.head", "首领巢穴 · 个人首领（每只 1 小时复活）"));
+        LgUi.Header(CX + 10, CY + 8, CW - 20, "首领巢穴 · 个人首领（打赢为止 · 击败后 1 小时复活，战败不进冷却）");
         int swCnt = g.SweepableLairCount();
         if (LgUi.BtnC(CX + CW - 142, CY + 11, 124, 24, Tr.T("lair.sweepall", "一键扫荡") + (swCnt > 0 ? " (" + LgData.I(swCnt) + ")" : ""), swCnt > 0, 2)) {
             if (g.SweepAllLair() > 0) { this.fx.Burst(CX + CW / 2, CY + 180, 36, LgUi.Gold, 280, 3); Sfx.Win(); }
@@ -619,7 +627,7 @@ public partial class LgApp {
                 if (g.ArenaHonorBuy(i)) { this.fx.Burst(hx0 + cw3 / 2, hy0 + 30, 18, 0xFF7AD8FF, 180, 3); Sfx.Coin(); }
             }
         }
-        TL(CX + 26, y2 + h2 - 14, "规则：胜 +30 荣誉（连胜最高再 +30），败 +8 荣誉；每日结算按排名邮件发元宝与荣誉。", LgUi.Dim, 11, false, CW - 52);
+        TL(CX + 26, y2 + h2 - 14, "规则：胜 +30 荣誉（连胜最高再 +30），战败不扣挑战券；每日结算按排名邮件发元宝与荣誉。", LgUi.Dim, 11, false, CW - 52);
     }
 
     void PageEscort() {
@@ -888,15 +896,15 @@ public partial class LgApp {
             double bx0 = CX + 17;
             string ultLab = d.ultCd <= 0 ? "必杀技 [Space]" : ("必杀 " + LgData.I((int)Math.Ceiling(d.ultCd)) + "s");
             if (LgUi.BtnC(bx0, CY + CH - 40, 174, 32, ultLab, d.ultCd <= 0, 1)) {
-                if (g.DuelUlt()) { this.fx.Burst(bx - 8, gy - 74, 34, LgData.ClsColor[g.cls], 280, 3); Sfx.Win(); }
+                if (g.DuelUlt()) { this.fx.Burst(bx - 8, gy - 74, 34, LgData.ClsColor[g.cls], 280, 3); LgAudio.ClassUlt(g.cls); }
             }
             string gdLab = d.guardCd <= 0 ? (d.foeTelegraph > 0 ? "⚡ 破招格挡 [E]" : "破招格挡 [E]") : ("格挡 " + LgData.I((int)Math.Ceiling(d.guardCd)) + "s");
             if (LgUi.BtnC(bx0 + 182, CY + CH - 40, 174, 32, gdLab, d.guardCd <= 0, d.foeTelegraph > 0 && d.guardCd <= 0 ? 1 : 2)) {
-                if (g.DuelGuard()) { this.fx.Burst(ax, gy - 66, 26, 0xFF7AD8FF, 230, 3); Sfx.Stamp(); }
+                if (g.DuelGuard()) { this.fx.Burst(ax, gy - 66, 26, 0xFF7AD8FF, 230, 3); LgAudio.Parry(); }
             }
             if (LgUi.BtnC(bx0 + 364, CY + CH - 40, 174, 32, Tr.F("duel.pot", "太阳水 ×{0}", LgData.I(d.pots)) + " [Q]", d.pots > 0 && d.a.hp < d.a.maxHp, 2)) {
                 double hp0 = d.a.hp;
-                if (g.DuelPot()) { this.fx.Burst(ax, gy - 64, 24, 0xFF68E898, 220, 3); this.fx.Text(ax, gy - 110, "+" + LgData.N(d.a.hp - hp0), 0xFF7FE08A, 20); Sfx.Coin(); }
+                if (g.DuelPot()) { this.fx.Burst(ax, gy - 64, 24, 0xFF68E898, 220, 3); this.fx.Text(ax, gy - 110, "+" + LgData.N(d.a.hp - hp0), 0xFF7FE08A, 20); LgAudio.Potion(); }
             }
             if (LgUi.Btn(bx0 + 546, CY + CH - 40, 174, 32, Tr.T("duel.skip", "跳过战斗") + " [Enter]", true)) { g.RunDuel(); }
         }
